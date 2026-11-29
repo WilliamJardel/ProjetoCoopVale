@@ -378,7 +378,6 @@ function Contratos({ onNavigate }) {
               </div>
 
               <div className="header-actions">
-                <UserProfileButton onClick={() => onNavigate?.("perfil")} />
                 <button
                   type="button"
                   className="btn-add-contract"
@@ -386,6 +385,7 @@ function Contratos({ onNavigate }) {
                 >
                   <span className="plus-icon">+</span> Cadastrar contratos
                 </button>
+                <UserProfileButton onClick={() => onNavigate?.("perfil")} />
               </div>
             </header>
 
@@ -592,32 +592,7 @@ function Contratos({ onNavigate }) {
 
               <div className="header-actions-create">
                 <div className="user-profile-top">
-                  <div className="notification-bell">
-                    <span className="bell-icon">🔔</span>
-                    <span className="notification-badge">2</span>
-                  </div>
                   <UserProfileButton onClick={() => onNavigate?.("perfil")} />
-                </div>
-
-                <div className="action-buttons-group">
-                  <button
-                    type="button"
-                    className="btn-cancel"
-                    onClick={() => {
-                      setFormData(emptyForm);
-                      setEditingContractId(null);
-                      setViewMode("list");
-                    }}
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-save-contract"
-                    onClick={handleSaveContract}
-                  >
-                    💾 {editingContractId === null ? "Salvar contrato" : "Salvar alterações"}
-                  </button>
                 </div>
               </div>
             </header>
@@ -795,6 +770,27 @@ function Contratos({ onNavigate }) {
                   <span className="char-count">
                     {formData.observations.length}/500
                   </span>
+                </div>
+
+                <div className="form-actions-bottom">
+                  <button
+                    type="button"
+                    className="btn-cancel"
+                    onClick={() => {
+                      setFormData(emptyForm);
+                      setEditingContractId(null);
+                      setViewMode("list");
+                    }}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-save-contract"
+                    onClick={handleSaveContract}
+                  >
+                    💾 {editingContractId === null ? "Salvar contrato" : "Salvar alterações"}
+                  </button>
                 </div>
               </div>
 
