@@ -147,50 +147,45 @@ body, html {
 
 .metric-card {
   background: var(--card-bg);
-  border-radius: 10px;
-  padding: 16px 18px;
+  border-radius: 12px;
+  min-height: 116px;
+  padding: 16px 20px;
   box-shadow: 0 1px 3px rgba(0,0,0,0.05);
   display: flex;
   flex-direction: column;
   position: relative;
-  border-left: 6px solid transparent;
+  border: 1px solid #ebebe3;
+  border-top: 3px solid var(--green-primary);
 }
 
 .metric-card.border-green {
-  border-left-color: var(--green-primary);
+  border-left-color: #ebebe3;
 }
 
 .metric-card.border-yellow {
-  border-left-color: var(--yellow-primary);
+  border-left-color: #ebebe3;
 }
 
 .metric-header {
-  background-color: #f4f6f1;
-  width: 38px;
-  height: 38px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 12px;
+  display: none;
 }
 
 .metric-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: #555e50;
+  font-size: 14px;
+  font-weight: 500;
+  color: #71776d;
   margin-bottom: 8px;
 }
 
 .metric-value {
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 800;
   color: #1f271c;
   margin-bottom: 6px;
 }
 
 .metric-subtext {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -200,13 +195,13 @@ body, html {
 }
 
 .metric-link {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   text-decoration: none;
 }
 
-.text-yellow { color: #b28a00; }
-.text-green { color: var(--green-primary); }
+.metric-link.text-yellow,
+.metric-link.text-green { color: var(--green-primary); }
 
 /* Painel do Meio */
 .dashboard-middle-grid {
