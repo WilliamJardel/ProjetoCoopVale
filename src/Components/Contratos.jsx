@@ -49,6 +49,7 @@ function Contratos({ onNavigate }) {
   const [statusFilter, setStatusFilter] = useState("");
   const [institutionFilter, setInstitutionFilter] = useState("");
   const [periodFilter, setPeriodFilter] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Estados do Formulário de Cadastro (conectados aos campos exigidos pelo backend)
   const [formData, setFormData] = useState(emptyForm);
@@ -290,7 +291,9 @@ function Contratos({ onNavigate }) {
         matchesInstitution &&
         matchesPeriod
       );
-    });
+    }).sort((a, b) =>
+      a.end_date.localeCompare(b.end_date) || a.id - b.id,
+    );
   }, [
     contracts,
     institutions,
@@ -299,6 +302,19 @@ function Contratos({ onNavigate }) {
     institutionFilter,
     periodFilter,
   ]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter, institutionFilter, periodFilter]);
+
+  const contractsPerPage = 10;
+  const totalPages = Math.max(1, Math.ceil(filteredContracts.length / contractsPerPage));
+  const visiblePage = Math.min(currentPage, totalPages);
+  const firstContractIndex = (visiblePage - 1) * contractsPerPage;
+  const pageContracts = filteredContracts.slice(
+    firstContractIndex,
+    firstContractIndex + contractsPerPage,
+  );
 
   const contractYears = useMemo(() => {
     const years = new Set();
@@ -504,8 +520,8 @@ function Contratos({ onNavigate }) {
                           Carregando contratos...
                         </td>
                       </tr>
-                    ) : filteredContracts.length > 0 ? (
-                      filteredContracts.map((item) => (
+                    ) : pageContracts.length > 0 ? (
+                      pageContracts.map((item) => (
                         <tr key={item.id}>
                           <td className="font-bold">{item.contract_number || "—"}</td>
                           <td>
@@ -520,13 +536,6 @@ function Contratos({ onNavigate }) {
                           <td>{formatCurrency(item.total_value_cents)}</td>
                           <td>{renderStatusBadge(item.status)}</td>
                           <td className="text-center actions-cell">
-                            <button
-                              type="button"
-                              className="action-btn"
-                              title="Visualizar"
-                            >
-                              👁️
-                            </button>
                             <button
                               type="button"
                               className="action-btn"
@@ -554,16 +563,36 @@ function Contratos({ onNavigate }) {
 
               <div className="table-pagination-bar">
                 <span className="pagination-info">
-                  Mostrando {filteredContracts.length} de {contracts.length} contratos
+                  Mostrando {filteredContracts.length === 0 ? 0 : firstContractIndex + 1}–{Math.min(firstContractIndex + contractsPerPage, filteredContracts.length)} de {filteredContracts.length} contratos
                 </span>
                 <div className="pagination-controls">
-                  <button type="button" className="page-btn active">
-                    1
+                  <button
+                    type="button"
+                    className="page-btn"
+                    aria-label="Página anterior"
+                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                    disabled={visiblePage === 1}
+                  >
+                    ❮
                   </button>
-                  <button type="button" className="page-btn">
-                    2
-                  </button>
-                  <button type="button" className="page-btn next">
+                  {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
+                    <button
+                      key={page}
+                      type="button"
+                      className={`page-btn${page === visiblePage ? " active" : ""}`}
+                      aria-current={page === visiblePage ? "page" : undefined}
+                      onClick={() => setCurrentPage(page)}
+                    >
+                      {page}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className="page-btn next"
+                    aria-label="Próxima página"
+                    onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                    disabled={visiblePage === totalPages}
+                  >
                     ❯
                   </button>
                 </div>

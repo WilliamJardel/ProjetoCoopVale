@@ -595,6 +595,7 @@
 
 .pagination-controls {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -612,6 +613,11 @@
   background-color: #4b6b18;
   color: #ffffff;
   border-color: #4b6b18;
+}
+
+.page-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .contract-success-overlay {
