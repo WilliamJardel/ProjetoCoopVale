@@ -9,6 +9,9 @@ import {
   formatIntegerInput,
   parseIntegerInput,
 } from "../utils/inputFormatters";
+import { notificationSubject } from "../patterns/Observer";
+import { ContractCollection } from "../patterns/ContractCollection";
+import { ContractItemDecorator } from "../patterns/ContractItemDecorator";
 
 const emptyForm = {
   contractNumber: "",
@@ -190,7 +193,13 @@ function Contratos({ onNavigate }) {
       }
 
       await fetchContracts();
-      alert(editingContractId === null ? "Contrato cadastrado com sucesso!" : "Contrato atualizado com sucesso!");
+      notificationSubject.notify({
+        message:
+          editingContractId === null
+            ? "Contrato cadastrado com sucesso!"
+            : "Contrato atualizado com sucesso!",
+        type: "success",
+      });
       setFormData(emptyForm);
       setEditingContractId(null);
       setContractItems([]);
@@ -246,7 +255,7 @@ function Contratos({ onNavigate }) {
     const query = searchTerm.trim().toLocaleLowerCase("pt-BR");
     const year = periodFilter ? Number(periodFilter) : null;
 
-    return contracts.filter((contract) => {
+    return new ContractCollection(contracts).filter((contract) => {
       const institution = institutions.find(
         (item) => item.id === contract.institution_id,
       );
@@ -290,13 +299,13 @@ function Contratos({ onNavigate }) {
 
   const contractYears = useMemo(() => {
     const years = new Set();
-    contracts.forEach((contract) => {
+    for (const contract of new ContractCollection(contracts)) {
       const startYear = Number(contract.start_date.slice(0, 4));
       const endYear = Number(contract.end_date.slice(0, 4));
       for (let year = startYear; year <= endYear; year += 1) {
         years.add(year);
       }
-    });
+    }
     return [...years].sort((a, b) => a - b);
   }, [contracts]);
 
@@ -578,10 +587,6 @@ function Contratos({ onNavigate }) {
 
               <div className="header-actions-create">
                 <div className="user-profile-top">
-                  <div className="notification-bell">
-                    <span className="bell-icon">🔔</span>
-                    <span className="notification-badge">2</span>
-                  </div>
                   <UserProfileButton onClick={() => onNavigate?.("perfil")} />
                 </div>
 
@@ -730,31 +735,38 @@ function Contratos({ onNavigate }) {
                           <th>Quantidade</th>
                           <th>Unidade</th>
                           <th>Preço unitário</th>
+                          <th>Valor total</th>
+                          <th>Saldo</th>
                           <th className="text-center">Ações</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {contractItems.map((item) => (
-                          <tr key={item.id}>
-                            <td>{item.product.name}</td>
-                            <td>{Number(item.item_qtd).toLocaleString("pt-BR")}</td>
-                            <td>{item.product.measurement_unit}</td>
-                            <td>{formatCurrency(item.unit_price)}</td>
-                            <td className="text-center">
-                              <button
-                                type="button"
-                                className="btn-delete-row"
-                                onClick={() => handleRemoveProduct(item.id)}
-                                disabled={item.delivered_qtd > 0}
-                                title="Remover produto"
-                              >
-                                🗑️
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
+                        {contractItems.map((item) => {
+                          const decoratedItem = new ContractItemDecorator(item);
+                          return (
+                            <tr key={item.id}>
+                              <td>{item.product.name}</td>
+                              <td>{Number(item.item_qtd).toLocaleString("pt-BR")}</td>
+                              <td>{item.product.measurement_unit}</td>
+                              <td>{formatCurrency(item.unit_price)}</td>
+                              <td>{formatCurrency(decoratedItem.totalValueCents)}</td>
+                              <td>{formatCurrency(decoratedItem.remainingValueCents)}</td>
+                              <td className="text-center">
+                                <button
+                                  type="button"
+                                  className="btn-delete-row"
+                                  onClick={() => handleRemoveProduct(item.id)}
+                                  disabled={item.delivered_qtd > 0}
+                                  title="Remover produto"
+                                >
+                                  🗑️
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
                         {contractItems.length === 0 && (
-                          <tr><td colSpan="5">Adicione ao menos um produto ao contrato.</td></tr>
+                          <tr><td colSpan="7">Adicione ao menos um produto ao contrato.</td></tr>
                         )}
                       </tbody>
                     </table>
