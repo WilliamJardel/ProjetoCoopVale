@@ -4,7 +4,7 @@ export class DashboardStrategy {
   }
 }
 
-export class OverviewDashboardStrategy extends DashboardStrategy {
+export class OrganizarPorVendasStrategy extends DashboardStrategy {
   createMetrics(summary, formatCurrency) {
     return [
       {
@@ -50,5 +50,16 @@ export class OverviewDashboardStrategy extends DashboardStrategy {
         action: { type: "anchor", target: "alertas", label: "Ver alertas", color: "text-green" },
       },
     ];
+  }
+}
+
+export class OrganizarPorDeliveriesStrategy extends DashboardStrategy {
+  createMetrics(summary, formatCurrency) {
+    const vendas = new OrganizarPorVendasStrategy();
+    return vendas.createMetrics(summary, formatCurrency).sort((left, right) => {
+      if (left.id === "weekly-deliveries") return -1;
+      if (right.id === "weekly-deliveries") return 1;
+      return 0;
+    });
   }
 }

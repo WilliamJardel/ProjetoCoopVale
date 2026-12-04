@@ -11,7 +11,7 @@ export class Observer {
   }
 }
 
-export class NotificationSubject {
+export class NotificadorVencimento {
   constructor() {
     this.observers = new Set();
   }
@@ -36,4 +36,4 @@ export class NotificationSubject {
   }
 }
 
-export const notificationSubject = new NotificationSubject();
+export const notificadorVencimento = new NotificadorVencimento();

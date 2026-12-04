@@ -4,9 +4,9 @@ import "../Styles/Dashboard.css";
 import { useAuth } from "../context/AuthContext";
 import SidebarNavigation from "./SidebarNavigation";
 import UserProfileButton from "./UserProfileButton";
-import { OverviewDashboardStrategy } from "../patterns/DashboardStrategy";
+import { OrganizarPorVendasStrategy } from "../patterns/DashboardStrategy";
 
-const defaultDashboardStrategy = new OverviewDashboardStrategy();
+const defaultDashboardStrategy = new OrganizarPorVendasStrategy();
 
 function Dashboard({ onNavigate, strategy = defaultDashboardStrategy }) {
   const { session, logout } = useAuth();

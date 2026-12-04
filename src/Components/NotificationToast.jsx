@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Observer, notificationSubject } from "../patterns/Observer";
+import { Observer, notificadorVencimento } from "../patterns/Observer";
 
 function NotificationToast() {
   const [notification, setNotification] = useState(null);
@@ -11,7 +11,7 @@ function NotificationToast() {
       window.clearTimeout(timeoutId);
       timeoutId = window.setTimeout(() => setNotification(null), 5000);
     });
-    const detach = notificationSubject.attach(observer);
+    const detach = notificadorVencimento.attach(observer);
 
     return () => {
       detach();

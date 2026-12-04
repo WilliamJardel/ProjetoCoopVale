@@ -9,7 +9,7 @@ import {
   formatIntegerInput,
   parseIntegerInput,
 } from "../utils/inputFormatters";
-import { notificationSubject } from "../patterns/Observer";
+import { notificadorVencimento } from "../patterns/Observer";
 import { ContractCollection } from "../patterns/ContractCollection";
 import { ContractItemDecorator } from "../patterns/ContractItemDecorator";
 
@@ -193,7 +193,7 @@ function Contratos({ onNavigate }) {
       }
 
       await fetchContracts();
-      notificationSubject.notify({
+      notificadorVencimento.notify({
         message:
           editingContractId === null
             ? "Contrato cadastrado com sucesso!"

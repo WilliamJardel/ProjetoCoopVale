@@ -1,7 +1,7 @@
 use crate::contract::model::ContractStatus;
 use crate::contract::repository as contract_repository;
-use crate::contractItem::model::ContractItem;
-use crate::contractItem::repository as contract_item_repository;
+use crate::contract_item::model::ContractItem;
+use crate::contract_item::repository as contract_item_repository;
 use crate::db::error_message;
 use crate::delivery::model::{Delivery, DeliveryData};
 use crate::delivery::repository;

@@ -1,6 +1,6 @@
 use crate::auth::session::AuthState;
-use crate::contractItem::model::{ContractItem, ContractItemData};
-use crate::contractItem::service;
+use crate::contract_item::model::{ContractItem, ContractItemData};
+use crate::contract_item::service;
 use crate::db;
 use tauri::State;
 
