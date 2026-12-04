@@ -1,5 +1,14 @@
+use crate::application::ports::Repository;
 use crate::contract::model::{Contract, ContractData, ContractStatus};
 use rusqlite::{params, Connection, OptionalExtension, Result};
+
+pub struct SqliteContractRepository;
+
+impl Repository<Contract, i32> for SqliteContractRepository {
+    fn find_by_id(&self, conn: &Connection, id: i32) -> Result<Option<Contract>> {
+        find_by_id(conn, id)
+    }
+}
 
 pub fn insert(conn: &Connection, d: &ContractData) -> Result<i32> {
     conn.execute(

@@ -12,6 +12,7 @@ import {
 import { notificadorVencimento } from "../patterns/Observer";
 import { ContractCollection } from "../domain/contracts/ContractCollection";
 import { calculateContractItemTotalCents } from "../domain/contracts/ContractItemPricing";
+import { productUnitSymbol } from "../utils/productOptions";
 
 const CONTRACTS_PAGE_SIZE = 10;
 
@@ -289,7 +290,7 @@ function Contratos({ onNavigate }) {
         matchesInstitution &&
         matchesPeriod
       );
-    });
+    }).toArray();
   }, [
     contracts,
     institutions,

@@ -1,17 +1,18 @@
+use crate::application::state::ApplicationState;
 use crate::auth::rate_limit::LoginAttempts;
 use crate::auth::service;
 use crate::auth::session::{AuthState, Session};
-use crate::db;
 use tauri::State;
 
 #[tauri::command]
 pub fn login(
     email: String,
     password: String,
+    app: State<ApplicationState>,
     auth_state: State<AuthState>,
     login_attempts: State<LoginAttempts>,
 ) -> Result<Session, String> {
-    let conn = db::connect().map_err(|error| error.to_string())?;
+    let conn = app.connect()?;
     let session = service::login(&conn, &login_attempts, &email, &password)?;
 
     *auth_state

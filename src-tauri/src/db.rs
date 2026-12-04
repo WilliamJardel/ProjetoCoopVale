@@ -1,3 +1,5 @@
+use crate::application::ports::ConnectionFactory;
+use crate::product::model::{ProductCategory, ProductUnit};
 use chrono::Utc;
 use rusqlite::{ffi, Connection, Error, Result};
 
@@ -10,6 +12,14 @@ pub fn connect() -> Result<Connection> {
     init(&conn)?;
     seed_compiled_admin(&conn)?;
     Ok(conn)
+}
+
+pub struct SqliteConnectionAdapter;
+
+impl ConnectionFactory for SqliteConnectionAdapter {
+    fn open(&self) -> Result<Connection> {
+        connect()
+    }
 }
 
 fn seed_compiled_admin(conn: &Connection) -> Result<()> {
@@ -247,27 +257,34 @@ fn migrate_product_catalog(conn: &Connection) -> Result<()> {
         return Ok(());
     }
 
-    conn.execute_batch(
-        "UPDATE produto SET unidade_de_medida = 'kg'
-         WHERE lower(trim(unidade_de_medida)) IN ('kg', 'quilograma', 'quilogramas');
-         UPDATE produto SET unidade_de_medida = 'l'
-         WHERE lower(trim(unidade_de_medida)) IN ('l', 'litro', 'litros');
-         UPDATE produto SET unidade_de_medida = 'dz'
-         WHERE lower(trim(unidade_de_medida)) IN ('dz', 'duzia', 'dúzia', 'dúzias');
-         UPDATE produto SET unidade_de_medida = 'un'
-         WHERE lower(trim(unidade_de_medida)) IN ('un', 'unidade', 'unidades');
+    let products = {
+        let mut statement =
+            conn.prepare("SELECT id, unidade_de_medida, categoria FROM produto ORDER BY id")?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, i32>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?;
+        rows.collect::<Result<Vec<_>>>()?
+    };
 
-         UPDATE produto SET categoria = 'graos_cereais'
-         WHERE lower(trim(categoria)) IN ('graos_cereais', 'graos', 'grãos', 'grao', 'grão');
-         UPDATE produto SET categoria = 'laticinios'
-         WHERE lower(trim(categoria)) IN ('laticinios', 'laticínio', 'laticinios', 'laticínio');
-         UPDATE produto SET categoria = 'granja_ovos'
-         WHERE lower(trim(categoria)) IN ('granja_ovos', 'granja', 'ovos');
-         UPDATE produto SET categoria = 'hortifruti'
-         WHERE lower(trim(categoria)) IN ('hortifruti', 'hortifrúti', 'fruta', 'frutas');
-         UPDATE produto SET categoria = 'outros'
-         WHERE categoria NOT IN ('graos_cereais', 'laticinios', 'granja_ovos', 'hortifruti', 'outros');",
-    )?;
+    let mut update =
+        conn.prepare("UPDATE produto SET unidade_de_medida = ?1, categoria = ?2 WHERE id = ?3")?;
+    for (id, unit, category) in products {
+        let normalized_unit = unit
+            .parse::<ProductUnit>()
+            .map(ProductUnit::as_str)
+            .unwrap_or(unit.as_str());
+        let normalized_category = category
+            .parse::<ProductCategory>()
+            .map(ProductCategory::as_str)
+            .unwrap_or(category.as_str());
+        if normalized_unit != unit || normalized_category != category {
+            update.execute(rusqlite::params![normalized_unit, normalized_category, id])?;
+        }
+    }
 
     conn.execute(
         "INSERT OR IGNORE INTO schema_migrations (version) VALUES (1)",
