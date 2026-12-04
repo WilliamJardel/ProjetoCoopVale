@@ -55,3 +55,24 @@ ProjetoCoopVale/
 O código anterior das telas e do serviço de entregas está preservado em
 `src/reference/backend/`; esses arquivos são referências e não fazem parte do
 bundle React atual.
+
+## Padrões GoF
+
+- **Observer:** `src/patterns/Observer.js` distribui notificações de sucesso de
+  contratos; `NotificationToast` observa os eventos e os apresenta na interface.
+- **Iterator:** `ContractCollection` e `ContractIterator` percorrem e filtram as
+  listas de contratos sem expor sua estrutura interna.
+- **Decorator:** `ContractItemDecorator` acrescenta os valores total e restante
+  aos itens de contrato sem alterar os dados originais.
+- **Strategy:** `DashboardStrategy` define a geração dos indicadores; a tela usa
+  `OverviewDashboardStrategy` como estratégia padrão, substituível por outra.
+
+## Diagrama UML
+
+O diagrama de classes do frontend e do backend está em
+[docs/diagrama-classes.md](./docs/diagrama-classes.md). Ele usa PlantUML, não
+inclui declarações de `package` e não adiciona dependências ao projeto. Também
+inclui as interfaces TypeScript preservadas em
+`src/reference/backend/types`, identificadas com o prefixo `Legacy`.
+No frontend, o diagrama mostra somente as telas principais e omite componentes
+de apoio, como navegação e botões reutilizáveis.
