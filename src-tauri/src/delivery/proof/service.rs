@@ -1,69 +1,116 @@
 use crate::db::error_message;
-use crate::delivery::proof::model::{DeliveryProof, DeliveryProofData, DeliveryProofMetadata};
+use crate::delivery::proof::model::{DeliveryProofStatus, Proof, ProofData, ProofFile};
 use crate::delivery::proof::repository;
+use crate::delivery::repository as delivery_repository;
 use rusqlite::Connection;
+use std::collections::HashMap;
 
-fn validate_delivery(conn: &Connection, delivery_id: i32) -> Result<(), String> {
-    if delivery_id <= 0 {
-        return Err("Selecione uma entrega válida".to_string());
+pub fn create(conn: &Connection, data: ProofData) -> Result<Proof, String> {
+    if data.delivery_id <= 0 {
+        return Err("Selecione uma entrega".to_string());
     }
-    crate::delivery::repository::find_by_id(conn, delivery_id)
-        .map_err(error_message)?
-        .ok_or_else(|| "Entrega não encontrada".to_string())?;
-    Ok(())
-}
-
-pub fn upload(conn: &Connection, mut data: DeliveryProofData) -> Result<DeliveryProofMetadata, String> {
-    validate_delivery(conn, data.delivery_id)?;
-    data.file_name = data.file_name.trim().to_string();
-    if data.file_name.is_empty() {
-        return Err("Informe o nome do arquivo".to_string());
-    }
-    if data.file_name.chars().count() > 255 {
-        return Err("O nome do arquivo deve ter no máximo 255 caracteres".to_string());
+    if data.file_name.trim().is_empty() {
+        return Err("O nome do arquivo é obrigatório".to_string());
     }
     if data.content.is_empty() {
-        return Err("O comprovante está vazio".to_string());
+        return Err("O arquivo anexado está vazio".to_string());
     }
-    data.mime_type = data
-        .mime_type
-        .map(|mime_type| mime_type.trim().to_string())
-        .filter(|mime_type| !mime_type.is_empty());
+    let extension = data
+        .file_name
+        .trim()
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let (expected_mime_type, has_expected_signature) = match extension.as_str() {
+        "pdf" => ("application/pdf", data.content.starts_with(b"%PDF-")),
+        "png" => ("image/png", data.content.starts_with(b"\x89PNG\r\n\x1a\n")),
+        "jpg" => ("image/jpeg", data.content.starts_with(&[0xFF, 0xD8, 0xFF])),
+        _ => {
+            return Err("Somente arquivos PDF, PNG e JPG são aceitos".to_string());
+        }
+    };
+    if !has_expected_signature {
+        return Err("O conteúdo do arquivo não corresponde à extensão informada".to_string());
+    }
+    if data.mime_type.as_deref().is_some_and(|mime_type| {
+        !mime_type
+            .trim()
+            .eq_ignore_ascii_case(expected_mime_type)
+    }) {
+        return Err("O tipo MIME não corresponde ao formato do arquivo".to_string());
+    }
+    i64::try_from(data.content.len())
+        .map_err(|_| "O arquivo anexado excede o limite de tamanho".to_string())?;
+
+    let delivery_exists: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM entrega WHERE id = ?1)",
+            [data.delivery_id],
+            |row| row.get(0),
+        )
+        .map_err(error_message)?;
+    if !delivery_exists {
+        return Err("Entrega não encontrada".to_string());
+    }
 
     let id = repository::insert(conn, &data).map_err(error_message)?;
     repository::find_by_id(conn, id)
         .map_err(error_message)?
-        .map(|proof| DeliveryProofMetadata {
-            id: proof.id,
-            delivery_id: proof.delivery_id,
-            file_name: proof.file_name,
-            mime_type: proof.mime_type,
-            created_at: proof.created_at,
-        })
-        .ok_or_else(|| "Comprovante não encontrado após o envio".to_string())
+        .ok_or_else(|| "Comprovante não encontrado após o cadastro".to_string())
 }
 
-pub fn get(conn: &Connection, id: i32) -> Result<Option<DeliveryProof>, String> {
+pub fn get_file(conn: &Connection, id: i32) -> Result<Option<ProofFile>, String> {
     if id <= 0 {
-        return Err("Comprovante inválido".to_string());
+        return Err("Comprovante não encontrado".to_string());
     }
-    repository::find_by_id(conn, id).map_err(error_message)
+    repository::find_file_by_id(conn, id).map_err(error_message)
 }
 
-pub fn list_by_delivery(
+pub fn list_deliveries_with_proofs(
     conn: &Connection,
-    delivery_id: i32,
-) -> Result<Vec<DeliveryProofMetadata>, String> {
-    validate_delivery(conn, delivery_id)?;
-    repository::find_metadata_by_delivery(conn, delivery_id).map_err(error_message)
+) -> Result<Vec<DeliveryProofStatus>, String> {
+    let deliveries = delivery_repository::find_all(conn).map_err(error_message)?;
+    let proofs = repository::find_all(conn).map_err(error_message)?;
+    let mut proofs_by_delivery: HashMap<i32, Vec<Proof>> = HashMap::new();
+    for proof in proofs {
+        proofs_by_delivery
+            .entry(proof.delivery_id)
+            .or_default()
+            .push(proof);
+    }
+
+    let mut results: Vec<DeliveryProofStatus> = deliveries
+        .into_iter()
+        .map(|delivery| {
+            let proofs = proofs_by_delivery.remove(&delivery.id).unwrap_or_default();
+            let status_message = if proofs.is_empty() {
+                "Sem comprovante anexado"
+            } else {
+                "Comprovante anexado"
+            };
+            DeliveryProofStatus {
+                delivery,
+                proofs,
+                status_message: status_message.to_string(),
+            }
+        })
+        .collect();
+
+    results.sort_by(|left, right| {
+        let left_has_proof = !left.proofs.is_empty();
+        let right_has_proof = !right.proofs.is_empty();
+        right_has_proof
+            .cmp(&left_has_proof)
+            .then_with(|| right.delivery.delivery_date.cmp(&left.delivery.delivery_date))
+            .then_with(|| right.delivery.id.cmp(&left.delivery.id))
+    });
+
+    Ok(results)
 }
 
 pub fn delete(conn: &Connection, id: i32) -> Result<(), String> {
-    if id <= 0 {
-        return Err("Comprovante inválido".to_string());
-    }
-    let affected = repository::delete(conn, id).map_err(error_message)?;
-    if affected == 0 {
+    if id <= 0 || repository::delete(conn, id).map_err(error_message)? == 0 {
         return Err("Comprovante não encontrado".to_string());
     }
     Ok(())

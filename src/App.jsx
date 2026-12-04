@@ -10,13 +10,13 @@ import NotasFiscais from "./Components/NotasFiscais";
 import Produtos from "./Components/Produtos";
 import Entregas from "./Components/Entregas";
 import Perfil from "./Components/Perfil";
+import NotificationToast from "./Components/NotificationToast";
 
 function MainContent() {
   const { session, loading } = useAuth();
 
   const [currentScreen, setCurrentScreen] = useState("dashboard");
 
-  
   if (loading) {
     return (
       <div
@@ -35,12 +35,10 @@ function MainContent() {
     );
   }
 
-  
   if (!session) {
     return <Login />;
   }
 
-  
   switch (currentScreen) {
     case "contratos":
       return <Contratos onNavigate={setCurrentScreen} />;
@@ -68,6 +66,7 @@ function App() {
   return (
     <AuthProvider>
       <MainContent />
+      <NotificationToast />
     </AuthProvider>
   );
 }

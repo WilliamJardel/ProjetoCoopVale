@@ -1,6 +1,6 @@
 use crate::auth::session::AuthState;
-use crate::contractItem::model::{ContractItem, ContractItemData};
-use crate::contractItem::service;
+use crate::contract_item::model::{ContractItem, ContractItemData};
+use crate::contract_item::service;
 use crate::db;
 use tauri::State;
 
@@ -58,4 +58,3 @@ pub fn list_contract_items_by_contract(
 	let conn = db::connect().map_err(|e| e.to_string())?;
 	service::list_by_contract(&conn, contract_id)
 }
-

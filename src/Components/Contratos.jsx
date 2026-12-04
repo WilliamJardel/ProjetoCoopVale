@@ -9,6 +9,9 @@ import {
   formatIntegerInput,
   parseIntegerInput,
 } from "../utils/inputFormatters";
+import { notificadorVencimento } from "../patterns/Observer";
+import { ContractCollection } from "../patterns/ContractCollection";
+import { ContractItemDecorator } from "../patterns/ContractItemDecorator";
 
 const emptyForm = {
   contractNumber: "",
@@ -43,17 +46,16 @@ function Contratos({ onNavigate }) {
   const [itemForm, setItemForm] = useState({
     product_id: "",
     quantity: "",
+    unit_price: "",
   });
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [institutionFilter, setInstitutionFilter] = useState("");
   const [periodFilter, setPeriodFilter] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
 
   // Estados do Formulário de Cadastro (conectados aos campos exigidos pelo backend)
   const [formData, setFormData] = useState(emptyForm);
-  const [contractSuccessOpen, setContractSuccessOpen] = useState(false);
 
   // Lista dinâmica de produtos dentro do formulário de cadastro
   useEffect(() => {
@@ -113,8 +115,10 @@ function Contratos({ onNavigate }) {
   const handleAddProduct = () => {
     const product = products.find((entry) => entry.id === Number(itemForm.product_id));
     const quantity = parseIntegerInput(itemForm.quantity);
-    if (!product || product.status !== "Ativo" || !Number.isInteger(quantity) || quantity <= 0) {
-      alert("Selecione um produto ativo e informe uma quantidade válida.");
+    const unitPrice = parseCurrencyInput(itemForm.unit_price);
+    if (!product || !Number.isInteger(quantity) || quantity <= 0 ||
+        !Number.isFinite(unitPrice) || unitPrice <= 0) {
+      alert("Selecione um produto e informe quantidade e preço unitário válidos.");
       return;
     }
     setContractItems((previous) => [
@@ -124,10 +128,10 @@ function Contratos({ onNavigate }) {
         product,
         item_qtd: quantity,
         delivered_qtd: 0,
-        unit_price: product.reference_price_cents,
+        unit_price: Math.round(unitPrice * 100),
       },
     ]);
-    setItemForm({ product_id: "", quantity: "" });
+    setItemForm({ product_id: "", quantity: "", unit_price: "" });
   };
 
   const handleSaveContract = async (e) => {
@@ -149,7 +153,6 @@ function Contratos({ onNavigate }) {
       }
 
       const payload = {
-        contract_number: formData.contractNumber,
         institution_id: institutionId,
         total_value_cents: Math.round(totalValue * 100),
         start_date: formData.start_date,
@@ -190,11 +193,13 @@ function Contratos({ onNavigate }) {
       }
 
       await fetchContracts();
-      if (editingContractId === null) {
-        setContractSuccessOpen(true);
-      } else {
-        alert("Contrato atualizado com sucesso!");
-      }
+      notificadorVencimento.notify({
+        message:
+          editingContractId === null
+            ? "Contrato cadastrado com sucesso!"
+            : "Contrato atualizado com sucesso!",
+        type: "success",
+      });
       setFormData(emptyForm);
       setEditingContractId(null);
       setContractItems([]);
@@ -206,21 +211,12 @@ function Contratos({ onNavigate }) {
     }
   };
 
-  useEffect(() => {
-    if (!contractSuccessOpen) return undefined;
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") setContractSuccessOpen(false);
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [contractSuccessOpen]);
-
   const handleCreateContract = () => {
     setFormData(emptyForm);
     setEditingContractId(null);
     setContractItems([]);
     setOriginalContractItems([]);
-    setItemForm({ product_id: "", quantity: "" });
+    setItemForm({ product_id: "", quantity: "", unit_price: "" });
     setViewMode("create");
   };
 
@@ -244,14 +240,14 @@ function Contratos({ onNavigate }) {
 
     setFormData({
       ...emptyForm,
-      contractNumber: contract.contract_number || "",
+      contractNumber: `CP ${String(contract.id).padStart(2, "0")}/2026`,
       institution_id: String(contract.institution_id),
       start_date: contract.start_date,
       end_date: contract.end_date,
       total_value: formatCurrencyInput(String(contract.total_value_cents)),
     });
     setEditingContractId(contract.id);
-    setItemForm({ product_id: "", quantity: "" });
+    setItemForm({ product_id: "", quantity: "", unit_price: "" });
     setViewMode("create");
   };
 
@@ -259,12 +255,12 @@ function Contratos({ onNavigate }) {
     const query = searchTerm.trim().toLocaleLowerCase("pt-BR");
     const year = periodFilter ? Number(periodFilter) : null;
 
-    return contracts.filter((contract) => {
+    return new ContractCollection(contracts).filter((contract) => {
       const institution = institutions.find(
         (item) => item.id === contract.institution_id,
       );
       const searchableText = [
-        contract.contract_number,
+        `CP ${String(contract.id).padStart(2, "0")}/2026`,
         String(contract.id),
         institution?.name || `Instituição #${contract.institution_id}`,
       ]
@@ -291,9 +287,7 @@ function Contratos({ onNavigate }) {
         matchesInstitution &&
         matchesPeriod
       );
-    }).sort((a, b) =>
-      a.end_date.localeCompare(b.end_date) || a.id - b.id,
-    );
+    });
   }, [
     contracts,
     institutions,
@@ -303,28 +297,15 @@ function Contratos({ onNavigate }) {
     periodFilter,
   ]);
 
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, statusFilter, institutionFilter, periodFilter]);
-
-  const contractsPerPage = 10;
-  const totalPages = Math.max(1, Math.ceil(filteredContracts.length / contractsPerPage));
-  const visiblePage = Math.min(currentPage, totalPages);
-  const firstContractIndex = (visiblePage - 1) * contractsPerPage;
-  const pageContracts = filteredContracts.slice(
-    firstContractIndex,
-    firstContractIndex + contractsPerPage,
-  );
-
   const contractYears = useMemo(() => {
     const years = new Set();
-    contracts.forEach((contract) => {
+    for (const contract of new ContractCollection(contracts)) {
       const startYear = Number(contract.start_date.slice(0, 4));
       const endYear = Number(contract.end_date.slice(0, 4));
       for (let year = startYear; year <= endYear; year += 1) {
         years.add(year);
       }
-    });
+    }
     return [...years].sort((a, b) => a - b);
   }, [contracts]);
 
@@ -363,10 +344,6 @@ function Contratos({ onNavigate }) {
       currency: "BRL",
     });
   };
-
-  const selectedProduct = products.find(
-    (product) => product.id === Number(itemForm.product_id),
-  );
 
   const formatDate = (dateStr) => {
     if (!dateStr) return "";
@@ -520,10 +497,12 @@ function Contratos({ onNavigate }) {
                           Carregando contratos...
                         </td>
                       </tr>
-                    ) : pageContracts.length > 0 ? (
-                      pageContracts.map((item) => (
+                    ) : filteredContracts.length > 0 ? (
+                      filteredContracts.map((item) => (
                         <tr key={item.id}>
-                          <td className="font-bold">{item.contract_number || "—"}</td>
+                          <td className="font-bold">{`CP ${String(
+                            item.id
+                          ).padStart(2, "0")}/2026`}</td>
                           <td>
                             {institutions.find(
                               (institution) => institution.id === item.institution_id,
@@ -536,6 +515,13 @@ function Contratos({ onNavigate }) {
                           <td>{formatCurrency(item.total_value_cents)}</td>
                           <td>{renderStatusBadge(item.status)}</td>
                           <td className="text-center actions-cell">
+                            <button
+                              type="button"
+                              className="action-btn"
+                              title="Visualizar"
+                            >
+                              👁️
+                            </button>
                             <button
                               type="button"
                               className="action-btn"
@@ -563,36 +549,16 @@ function Contratos({ onNavigate }) {
 
               <div className="table-pagination-bar">
                 <span className="pagination-info">
-                  Mostrando {filteredContracts.length === 0 ? 0 : firstContractIndex + 1}–{Math.min(firstContractIndex + contractsPerPage, filteredContracts.length)} de {filteredContracts.length} contratos
+                  Mostrando {filteredContracts.length} de {contracts.length} contratos
                 </span>
                 <div className="pagination-controls">
-                  <button
-                    type="button"
-                    className="page-btn"
-                    aria-label="Página anterior"
-                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                    disabled={visiblePage === 1}
-                  >
-                    ❮
+                  <button type="button" className="page-btn active">
+                    1
                   </button>
-                  {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
-                    <button
-                      key={page}
-                      type="button"
-                      className={`page-btn${page === visiblePage ? " active" : ""}`}
-                      aria-current={page === visiblePage ? "page" : undefined}
-                      onClick={() => setCurrentPage(page)}
-                    >
-                      {page}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="page-btn next"
-                    aria-label="Próxima página"
-                    onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-                    disabled={visiblePage === totalPages}
-                  >
+                  <button type="button" className="page-btn">
+                    2
+                  </button>
+                  <button type="button" className="page-btn next">
                     ❯
                   </button>
                 </div>
@@ -730,14 +696,8 @@ function Contratos({ onNavigate }) {
                       <input type="text" inputMode="numeric" value={itemForm.quantity} onChange={(event) => setItemForm((current) => ({ ...current, quantity: formatIntegerInput(event.target.value) }))} />
                     </div>
                     <div className="form-group">
-                      <label>Preço de referência (R$)</label>
-                      <input
-                        type="text"
-                        value={selectedProduct ? formatCurrency(selectedProduct.reference_price_cents) : ""}
-                        placeholder="Selecione um produto"
-                        readOnly
-                        aria-readonly="true"
-                      />
+                      <label>Preço unitário (R$)</label>
+                      <input type="text" inputMode="decimal" placeholder="0,00" value={itemForm.unit_price} onChange={(event) => setItemForm((current) => ({ ...current, unit_price: formatCurrencyInput(event.target.value) }))} />
                     </div>
                     <div className="form-group">
                       <button type="button" className="btn-add-product" onClick={handleAddProduct} disabled={!products.some((product) => product.status === "Ativo")}>
@@ -754,31 +714,38 @@ function Contratos({ onNavigate }) {
                           <th>Quantidade</th>
                           <th>Unidade</th>
                           <th>Preço unitário</th>
+                          <th>Valor total</th>
+                          <th>Saldo</th>
                           <th className="text-center">Ações</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {contractItems.map((item) => (
-                          <tr key={item.id}>
-                            <td>{item.product.name}</td>
-                            <td>{Number(item.item_qtd).toLocaleString("pt-BR")}</td>
-                            <td>{item.product.measurement_unit}</td>
-                            <td>{formatCurrency(item.unit_price)}</td>
-                            <td className="text-center">
-                              <button
-                                type="button"
-                                className="btn-delete-row"
-                                onClick={() => handleRemoveProduct(item.id)}
-                                disabled={item.delivered_qtd > 0}
-                                title="Remover produto"
-                              >
-                                🗑️
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
+                        {contractItems.map((item) => {
+                          const decoratedItem = new ContractItemDecorator(item);
+                          return (
+                            <tr key={item.id}>
+                              <td>{item.product.name}</td>
+                              <td>{Number(item.item_qtd).toLocaleString("pt-BR")}</td>
+                              <td>{item.product.measurement_unit}</td>
+                              <td>{formatCurrency(item.unit_price)}</td>
+                              <td>{formatCurrency(decoratedItem.totalValueCents)}</td>
+                              <td>{formatCurrency(decoratedItem.remainingValueCents)}</td>
+                              <td className="text-center">
+                                <button
+                                  type="button"
+                                  className="btn-delete-row"
+                                  onClick={() => handleRemoveProduct(item.id)}
+                                  disabled={item.delivered_qtd > 0}
+                                  title="Remover produto"
+                                >
+                                  🗑️
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
                         {contractItems.length === 0 && (
-                          <tr><td colSpan="5">Adicione ao menos um produto ao contrato.</td></tr>
+                          <tr><td colSpan="7">Adicione ao menos um produto ao contrato.</td></tr>
                         )}
                       </tbody>
                     </table>
@@ -862,44 +829,6 @@ function Contratos({ onNavigate }) {
           <div>Versão 1.0.0</div>
         </footer>
       </div>
-      {contractSuccessOpen && (
-        <div
-          className="contract-success-overlay"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setContractSuccessOpen(false);
-          }}
-        >
-          <section
-            className="contract-success-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="contract-success-title"
-          >
-            <button
-              type="button"
-              className="contract-success-close"
-              aria-label="Fechar confirmação"
-              onClick={() => setContractSuccessOpen(false)}
-            >
-              ×
-            </button>
-            <div className="contract-success-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" focusable="false">
-                <path d="m5 12.5 4.5 4.5L19 7.5" />
-              </svg>
-            </div>
-            <h2 id="contract-success-title">contrato salvo com sucesso</h2>
-            <button
-              type="button"
-              className="contract-success-button"
-              onClick={() => setContractSuccessOpen(false)}
-              autoFocus
-            >
-              Fechar
-            </button>
-          </section>
-        </div>
-      )}
     </div>
   );
 }

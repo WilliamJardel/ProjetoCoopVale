@@ -1,37 +1,30 @@
 use crate::auth::session::AuthState;
 use crate::db;
-use crate::delivery::proof::model::{DeliveryProof, DeliveryProofData, DeliveryProofMetadata};
+use crate::delivery::proof::model::{DeliveryProofStatus, Proof, ProofData, ProofFile};
 use crate::delivery::proof::service;
 use tauri::State;
 
 #[tauri::command]
-pub fn upload_delivery_proof(
-    auth: State<AuthState>,
-    data: DeliveryProofData,
-) -> Result<DeliveryProofMetadata, String> {
+pub fn upload_delivery_proof(auth: State<AuthState>, data: ProofData) -> Result<Proof, String> {
     auth.require_authenticated()?;
     let conn = db::connect().map_err(|error| error.to_string())?;
-    service::upload(&conn, data)
+    service::create(&conn, data)
 }
 
 #[tauri::command]
-pub fn get_delivery_proof(
-    auth: State<AuthState>,
-    id: i32,
-) -> Result<Option<DeliveryProof>, String> {
+pub fn get_delivery_proof(auth: State<AuthState>, id: i32) -> Result<Option<ProofFile>, String> {
     auth.require_authenticated()?;
     let conn = db::connect().map_err(|error| error.to_string())?;
-    service::get(&conn, id)
+    service::get_file(&conn, id)
 }
 
 #[tauri::command]
 pub fn list_delivery_proofs(
     auth: State<AuthState>,
-    delivery_id: i32,
-) -> Result<Vec<DeliveryProofMetadata>, String> {
+) -> Result<Vec<DeliveryProofStatus>, String> {
     auth.require_authenticated()?;
     let conn = db::connect().map_err(|error| error.to_string())?;
-    service::list_by_delivery(&conn, delivery_id)
+    service::list_deliveries_with_proofs(&conn)
 }
 
 #[tauri::command]

@@ -1,5 +1,5 @@
-use crate::contractItem::model::{ContractItem, ContractItemData};
-use crate::contractItem::repository;
+use crate::contract_item::model::{ContractItem, ContractItemData};
+use crate::contract_item::repository;
 use crate::contract::model::ContractStatus;
 use crate::contract::repository as contract_repository;
 use crate::db::error_message;
