@@ -8,6 +8,7 @@ import {
   formatIntegerInput,
   parseIntegerInput,
 } from "../utils/inputFormatters";
+import { productUnitSymbol } from "../utils/productOptions";
 
 const today = () => {
   const now = new Date();
@@ -76,6 +77,25 @@ function Entregas({ onNavigate }) {
     loadData();
   }, [loadData]);
 
+  const getRemainingQuantity = (item) => {
+    if (!item) return 0;
+
+    const deliveredByOtherEntries = deliveries.reduce((total, delivery) => {
+      if (delivery.contract_item?.id !== item.id) return total;
+
+      const status = String(delivery.status ?? "").toLocaleLowerCase("pt-BR");
+      if (status.includes("cancelad")) return total;
+      if (editingId !== null && delivery.id === editingId) return total;
+
+      return total + Number(delivery.delivered_qtd || 0);
+    }, 0);
+
+    return Math.max(
+      0,
+      Number(item.item_qtd || 0) - deliveredByOtherEntries,
+    );
+  };
+
   const editableContracts = useMemo(
     () => new Map(contracts.filter((contract) => contract.status !== "Concluido").map((contract) => [contract.id, contract])),
     [contracts],
@@ -84,10 +104,7 @@ function Entregas({ onNavigate }) {
   const availableItems = useMemo(
     () => items.filter((item) => {
       const contract = editableContracts.get(item.contract_id);
-      const alreadyDelivered = editingId !== null && deliveries.find((delivery) => delivery.id === editingId)?.contract_item.id === item.id
-        ? deliveries.find((delivery) => delivery.id === editingId).delivered_qtd
-        : 0;
-      return contract && item.item_qtd - item.delivered_qtd + alreadyDelivered > 0;
+      return contract && getRemainingQuantity(item) > 0;
     }),
     [deliveries, editingId, editableContracts, items],
   );
@@ -121,6 +138,38 @@ function Entregas({ onNavigate }) {
     setEditingId(null);
   };
 
+  const handleContractChange = (event) => {
+    const contractId = event.target.value;
+    const contractItems = availableItems.filter(
+      (item) => item.contract_id === Number(contractId),
+    );
+    const firstItem = contractItems[0] ?? null;
+
+    setForm((current) => ({
+      ...current,
+      contract_id: contractId,
+      contract_item_id: firstItem ? String(firstItem.id) : "",
+      solicited_quantity: firstItem
+        ? formatIntegerInput(getRemainingQuantity(firstItem))
+        : "",
+    }));
+  };
+
+  const handleContractItemChange = (event) => {
+    const contractItemId = event.target.value;
+    const selectedItem = items.find(
+      (item) => item.id === Number(contractItemId),
+    );
+    const remaining = selectedItem ? getRemainingQuantity(selectedItem) : null;
+
+    setForm((currentForm) => ({
+      ...currentForm,
+      contract_item_id: contractItemId,
+      solicited_quantity:
+        remaining === null ? "" : formatIntegerInput(remaining),
+    }));
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
@@ -132,10 +181,7 @@ function Entregas({ onNavigate }) {
       setError("Selecione um item pertencente ao contrato escolhido.");
       return;
     }
-    const current = editingId === null ? null : deliveries.find((delivery) => delivery.id === editingId);
-    const remaining = item
-      ? item.item_qtd - item.delivered_qtd + (current?.contract_item.id === item.id ? current.delivered_qtd : 0)
-      : 0;
+    const remaining = getRemainingQuantity(item);
 
     if (!item || !Number.isInteger(solicited) || !Number.isInteger(delivered) ||
         solicited <= 0 || delivered <= 0 || delivered > solicited || solicited > remaining) {
@@ -226,11 +272,7 @@ function Entregas({ onNavigate }) {
                 <select
                   required
                   value={form.contract_id}
-                  onChange={(event) => setForm((current) => ({
-                    ...current,
-                    contract_id: event.target.value,
-                    contract_item_id: "",
-                  }))}
+                  onChange={handleContractChange}
                   className="rounded-lg border border-gray-300 p-2.5 font-normal"
                 >
                   <option value="">Selecione um contrato</option>
@@ -252,11 +294,7 @@ function Entregas({ onNavigate }) {
                   ) : (
                     <div className="grid gap-2 md:grid-cols-2">
                       {contractItemsForSelected.map((item) => {
-                        const current = editingId !== null
-                          ? deliveries.find((delivery) => delivery.id === editingId)
-                          : null;
-                        const remaining = item.item_qtd - item.delivered_qtd
-                          + (current?.contract_item.id === item.id ? current.delivered_qtd : 0);
+                        const remaining = getRemainingQuantity(item);
                         return (
                           <div key={item.id} className="rounded-md border border-gray-200 bg-white p-3 text-sm">
                             <p className="font-medium">{item.product.name}</p>
@@ -278,12 +316,24 @@ function Entregas({ onNavigate }) {
               )}
               <label className="flex flex-col gap-1 text-sm font-medium xl:col-span-3">
                 Item do contrato
-                <select required disabled={!form.contract_id} value={form.contract_item_id} onChange={(event) => setForm((current) => ({ ...current, contract_item_id: event.target.value }))} className="rounded-lg border border-gray-300 p-2.5 font-normal disabled:bg-gray-100">
+                <select
+                  required
+                  disabled={!form.contract_id}
+                  value={form.contract_item_id}
+                  onChange={handleContractItemChange}
+                  className="rounded-lg border border-gray-300 p-2.5 font-normal disabled:bg-gray-100"
+                >
                   <option value="">Selecione um item do contrato</option>
                   {selectedContractItems.map((item) => {
-                    const current = editingId === null ? null : deliveries.find((delivery) => delivery.id === editingId);
-                    const remaining = item.item_qtd - item.delivered_qtd + (current?.contract_item.id === item.id ? current.delivered_qtd : 0);
-                    return <option key={item.id} value={item.id}>{item.product.name} — contratada {formatQuantity(item.item_qtd)} — entregue {formatQuantity(item.delivered_qtd)} — restante {formatQuantity(remaining)} {item.product.measurement_unit}</option>;
+                    const remaining = getRemainingQuantity(item);
+                    return (
+                      <option key={item.id} value={item.id}>
+                        {item.product.name} — contratada {formatQuantity(item.item_qtd)}
+                        {" "}— entregue {formatQuantity(item.delivered_qtd)}
+                        {" "}— restante {formatQuantity(remaining)}{" "}
+                        {productUnitSymbol(item.product.measurement_unit)}
+                      </option>
+                    );
                   })}
                 </select>
               </label>
@@ -350,7 +400,7 @@ function Entregas({ onNavigate }) {
                         <td className="p-3">{formatDate(delivery.delivery_date)}</td>
                         <td className="p-3">#{delivery.contract.id} · {institution?.name ?? "Instituição"}</td>
                         <td className="p-3">{delivery.contract_item.product.name}</td>
-                        <td className="p-3">{formatQuantity(delivery.delivered_qtd)} / {formatQuantity(delivery.solicited_quantity)} {delivery.contract_item.product.measurement_unit}</td>
+                        <td className="p-3">{formatQuantity(delivery.delivered_qtd)} / {formatQuantity(delivery.solicited_quantity)} {productUnitSymbol(delivery.contract_item.product.measurement_unit)}</td>
                         <td className="p-3">{delivery.status}</td>
                         <td className="p-3">{delivery.note || "—"}</td>
                         <td className="p-3">

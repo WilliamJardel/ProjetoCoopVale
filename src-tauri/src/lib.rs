@@ -1,3 +1,4 @@
+mod application;
 mod db;
 mod user;
 mod auth;
@@ -14,10 +15,12 @@ use auth::commands as auth_commands;
 use auth::rate_limit::LoginAttempts;
 use auth::session::AuthState;
 use user::commands as user_commands;
+use application::state::ApplicationState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(ApplicationState::new().expect("não foi possível inicializar os serviços da aplicação"))
         .manage(AuthState::new())
         .manage(LoginAttempts::new())
         .setup(|_| {
