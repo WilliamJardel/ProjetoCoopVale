@@ -67,6 +67,7 @@ fn create_tables(conn: &Connection) -> Result<()> {
     conn.execute(
         "CREATE TABLE IF NOT EXISTS contrato (
             id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+            numero_contrato       TEXT NOT NULL DEFAULT '',
             instituicao_id        INTEGER NOT NULL
                                   REFERENCES instituicao(id) ON DELETE RESTRICT,
             valor_total_centavos  INTEGER NOT NULL CHECK (valor_total_centavos > 0),
@@ -78,6 +79,7 @@ fn create_tables(conn: &Connection) -> Result<()> {
         )",
         [],
     )?;
+    migrate_contract_number(conn)?;
     conn.execute(
         "CREATE TABLE IF NOT EXISTS produto (
             id                           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -280,6 +282,21 @@ fn migrate_invoice_columns(conn: &Connection) -> Result<()> {
           WHERE numero_nota_fiscal IS NOT NULL",
         [],
     )?;
+    Ok(())
+}
+
+fn migrate_contract_number(conn: &Connection) -> Result<()> {
+    if !column_exists(conn, "contrato", "numero_contrato")? {
+        conn.execute(
+            "ALTER TABLE contrato ADD COLUMN numero_contrato TEXT NOT NULL DEFAULT ''",
+            [],
+        )?;
+        conn.execute(
+            "UPDATE contrato
+                SET numero_contrato = 'CP ' || printf('%02d', id) || '/2026'",
+            [],
+        )?;
+    }
     Ok(())
 }
 

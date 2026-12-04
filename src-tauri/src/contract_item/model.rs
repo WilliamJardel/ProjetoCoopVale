@@ -66,4 +66,3 @@ impl ContractItem {
         Ok(())
     }
 }
-

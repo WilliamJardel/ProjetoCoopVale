@@ -4,8 +4,11 @@ import "../Styles/Dashboard.css";
 import { useAuth } from "../context/AuthContext";
 import SidebarNavigation from "./SidebarNavigation";
 import UserProfileButton from "./UserProfileButton";
+import { OrganizarPorVendasStrategy } from "../patterns/DashboardStrategy";
 
-function Dashboard({ onNavigate }) {
+const defaultDashboardStrategy = new OrganizarPorVendasStrategy();
+
+function Dashboard({ onNavigate, strategy = defaultDashboardStrategy }) {
   const { session, logout } = useAuth();
   const [summary, setSummary] = useState(null);
   const [summaryError, setSummaryError] = useState("");
@@ -31,6 +34,7 @@ function Dashboard({ onNavigate }) {
     new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(
       new Date(`${date}T00:00:00Z`),
     );
+  const metrics = strategy.createMetrics(summary, formatCurrency);
 
   return (
     <div className="dashboard-container">
@@ -83,81 +87,42 @@ function Dashboard({ onNavigate }) {
 
           {/* Cards Superiores */}
           <section className="metrics-grid">
-            <div className="metric-card border-green">
-              <div className="metric-header">
-                <span className="metric-icon">📄</span>
+            {metrics.map((metric) => (
+              <div className={`metric-card ${metric.className}`} key={metric.id}>
+                <div className="metric-header">
+                  <span className="metric-icon">{metric.icon}</span>
+                </div>
+                <span className="metric-title">{metric.title}</span>
+                <div className="metric-value">{metric.value}</div>
+                {metric.description && (
+                  <span className="metric-subtext">{metric.description}</span>
+                )}
+                {metric.action?.type === "anchor" && (
+                  <a
+                    href={`#${metric.action.target}`}
+                    className={`metric-link ${metric.action.color}`}
+                  >
+                    {metric.action.label}
+                  </a>
+                )}
+                {metric.action?.type === "navigate" && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.(metric.action.screen)}
+                    className={`metric-link ${metric.action.color}`}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      padding: 0,
+                      cursor: "pointer",
+                      textAlign: "left",
+                    }}
+                  >
+                    {metric.action.label}
+                  </button>
+                )}
               </div>
-              <span className="metric-title">Contratos ativos</span>
-              <div className="metric-value">
-                {summary ? summary.finance.open_contracts_count : "—"}
-              </div>
-              <span className="metric-subtext">Não concluídos</span>
-            </div>
-
-            <div className="metric-card border-yellow">
-              <div className="metric-header">
-                <span className="metric-icon">🚚</span>
-              </div>
-              <span className="metric-title">Entregas da semana</span>
-              <div className="metric-value">
-                {summary ? summary.deliveries.total_count : "—"}
-              </div>
-              <a href="#entregas" className="metric-link text-yellow">
-                Ver entregas
-              </a>
-            </div>
-
-            <div className="metric-card border-green">
-              <div className="metric-header">
-                <span className="metric-icon">💲</span>
-              </div>
-              <span className="metric-title">A receber</span>
-              <div className="metric-value">
-                {summary
-                  ? formatCurrency(summary.finance.open_contracts_receivable_cents)
-                  : "—"}
-              </div>
-              <span className="metric-subtext">Contratos em aberto</span>
-            </div>
-
-            <div className="metric-card border-yellow">
-              <div className="metric-header">
-                <span className="metric-icon">📅</span>
-              </div>
-              <span className="metric-title">
-                Contratos próximos do limite
-              </span>
-              <div className="metric-value">
-                {summary ? summary.contracts_near_limit.length : "—"}
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate && onNavigate("contratos")}
-                className="metric-link text-yellow"
-                style={{
-                  background: "none",
-                  border: "none",
-                  padding: 0,
-                  cursor: "pointer",
-                  textAlign: "left",
-                }}
-              >
-                Ver contratos
-              </button>
-            </div>
-
-            <div className="metric-card border-green">
-              <div className="metric-header">
-                <span className="metric-icon">⚠️</span>
-              </div>
-              <span className="metric-title">Alertas pendentes</span>
-              <div className="metric-value">
-                {summary ? summary.alerts.length : "—"}
-              </div>
-              <a href="#alertas" className="metric-link text-green">
-                Ver alertas
-              </a>
-            </div>
+            ))}
           </section>
 
           {/* Seção do Meio: Tabela e Resumo Financeiro */}
