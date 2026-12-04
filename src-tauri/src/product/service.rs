@@ -51,7 +51,9 @@ pub fn deactivate(conn: &Connection, id: i32) -> Result<Product, String> {
     }
 
     if repository::has_active_contract(conn, id).map_err(error_message)? {
-        return Err("Não é possível desativar um produto associado a um contrato ativo".to_string());
+        return Err(
+            "Não é possível desativar um produto associado a um contrato ativo".to_string(),
+        );
     }
 
     let affected = repository::deactivate(conn, id).map_err(error_message)?;
@@ -130,7 +132,10 @@ mod tests {
             "Não é possível desativar um produto associado a um contrato ativo"
         );
         assert_eq!(
-            repository::find_by_id(&conn, product_id).unwrap().unwrap().status,
+            repository::find_by_id(&conn, product_id)
+                .unwrap()
+                .unwrap()
+                .status,
             Status::Ativo
         );
     }
@@ -141,7 +146,10 @@ mod tests {
         let product_id = new_product(&conn);
         add_contract_item(&conn, product_id, "Concluido");
 
-        assert_eq!(deactivate(&conn, product_id).unwrap().status, Status::Desativado);
+        assert_eq!(
+            deactivate(&conn, product_id).unwrap().status,
+            Status::Desativado
+        );
     }
 
     #[test]

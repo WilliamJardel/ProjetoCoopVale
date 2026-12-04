@@ -82,10 +82,10 @@ function Entregas({ onNavigate }) {
 
     const deliveredByOtherEntries = deliveries.reduce((total, delivery) => {
       if (delivery.contract_item?.id !== item.id) return total;
-      if (editingId !== null && delivery.id === editingId) return total;
 
       const status = String(delivery.status ?? "").toLocaleLowerCase("pt-BR");
       if (status.includes("cancelad")) return total;
+      if (editingId !== null && delivery.id === editingId) return total;
 
       return total + Number(delivery.delivered_qtd || 0);
     }, 0);

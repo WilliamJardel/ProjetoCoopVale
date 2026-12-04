@@ -86,13 +86,21 @@ function Produtos({ onNavigate }) {
       setError("Informe um preço de referência maior que zero.");
       return;
     }
+    if (!PRODUCT_CATEGORIES.some((category) => category.value === form.category)) {
+      setError("Selecione uma categoria válida.");
+      return;
+    }
+    if (!PRODUCT_UNITS.some((unit) => unit.value === form.measurement_unit)) {
+      setError("Selecione uma unidade de medida válida.");
+      return;
+    }
 
     setSaving(true);
     try {
       const data = {
         name: form.name.trim(),
-        measurement_unit: form.measurement_unit.trim(),
-        category: form.category.trim(),
+        measurement_unit: form.measurement_unit,
+        category: form.category,
         reference_price_cents: Math.round(price * 100),
       };
       if (editingId === null) {
