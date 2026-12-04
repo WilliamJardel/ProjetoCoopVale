@@ -9,16 +9,6 @@ fn validate(data: &ProductData) -> Result<(), String> {
         return Err("O nome do produto é obrigatório".to_string());
     }
 
-    let measurement_unit = data.measurement_unit.trim();
-    if measurement_unit.is_empty() {
-        return Err("A unidade de medida é obrigatória".to_string());
-    }
-
-    let category = data.category.trim();
-    if category.is_empty() {
-        return Err("A categoria é obrigatória".to_string());
-    }
-
     if data.reference_price_cents <= 0 {
         return Err("O preço de referência deve ser maior que zero".to_string());
     }

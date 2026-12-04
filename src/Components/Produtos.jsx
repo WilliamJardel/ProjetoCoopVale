@@ -1,6 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { formatCurrencyInput, parseCurrencyInput } from "../utils/inputFormatters";
+import {
+  PRODUCT_CATEGORIES,
+  PRODUCT_UNITS,
+  productCategoryLabel,
+  productUnitSymbol,
+} from "../utils/productOptions";
 import SidebarNavigation from "./SidebarNavigation";
 import UserProfileButton from "./UserProfileButton";
 import "../Styles/Dashboard.css";
@@ -49,7 +55,11 @@ function Produtos({ onNavigate }) {
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("pt-BR");
     return products.filter((product) =>
-      [product.name, product.category, product.measurement_unit]
+      [
+        product.name,
+        productCategoryLabel(product.category),
+        productUnitSymbol(product.measurement_unit),
+      ]
         .join(" ")
         .toLocaleLowerCase("pt-BR")
         .includes(query),
@@ -65,6 +75,11 @@ function Produtos({ onNavigate }) {
     event.preventDefault();
     setError("");
     setSuccess("");
+
+    if (!form.category || !form.measurement_unit) {
+      setError("Selecione a categoria e a unidade de medida do produto.");
+      return;
+    }
 
     const price = parseCurrencyInput(form.reference_price);
     if (!Number.isFinite(price) || price <= 0) {
@@ -152,11 +167,21 @@ function Produtos({ onNavigate }) {
               </label>
               <label>
                 Categoria
-                <input required maxLength={80} value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} />
+                <select required value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}>
+                  <option value="">Selecione a categoria</option>
+                  {PRODUCT_CATEGORIES.map((category) => (
+                    <option key={category.value} value={category.value}>{category.label}</option>
+                  ))}
+                </select>
               </label>
               <label>
                 Unidade de medida
-                <input required maxLength={30} placeholder="Ex.: kg, unidade, litro" value={form.measurement_unit} onChange={(event) => setForm((current) => ({ ...current, measurement_unit: event.target.value }))} />
+                <select required value={form.measurement_unit} onChange={(event) => setForm((current) => ({ ...current, measurement_unit: event.target.value }))}>
+                  <option value="">Selecione a unidade</option>
+                  {PRODUCT_UNITS.map((unit) => (
+                    <option key={unit.value} value={unit.value}>{unit.label}</option>
+                  ))}
+                </select>
               </label>
               <label>
                 Preço de referência (R$)
@@ -189,8 +214,8 @@ function Produtos({ onNavigate }) {
                   ) : filteredProducts.map((product) => (
                     <tr key={product.id}>
                       <td className="product-name-cell">{product.name}</td>
-                      <td>{product.category}</td>
-                      <td>{product.measurement_unit}</td>
+                      <td>{productCategoryLabel(product.category)}</td>
+                      <td>{productUnitSymbol(product.measurement_unit)}</td>
                       <td>{formatCurrency(product.reference_price_cents)}</td>
                       <td><span className={`product-status ${product.status === "Ativo" ? "active" : "inactive"}`}>{product.status === "Ativo" ? "Ativo" : "Desativado"}</span></td>
                       <td>
