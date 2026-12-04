@@ -8,6 +8,7 @@ import {
   formatIntegerInput,
   parseIntegerInput,
 } from "../utils/inputFormatters";
+import { productUnitSymbol } from "../utils/productOptions";
 
 const today = () => {
   const now = new Date();
@@ -119,6 +120,31 @@ function Entregas({ onNavigate }) {
   const resetForm = () => {
     setForm(emptyForm());
     setEditingId(null);
+  };
+
+  const handleContractItemChange = (event) => {
+    const contractItemId = event.target.value;
+    const selectedItem = items.find(
+      (item) => item.id === Number(contractItemId),
+    );
+    const current =
+      editingId === null
+        ? null
+        : deliveries.find((delivery) => delivery.id === editingId);
+    const remaining = selectedItem
+      ? selectedItem.item_qtd -
+        selectedItem.delivered_qtd +
+        (current?.contract_item.id === selectedItem.id
+          ? current.delivered_qtd
+          : 0)
+      : null;
+
+    setForm((currentForm) => ({
+      ...currentForm,
+      contract_item_id: contractItemId,
+      solicited_quantity:
+        remaining === null ? "" : formatIntegerInput(remaining),
+    }));
   };
 
   const handleSubmit = async (event) => {
@@ -278,12 +304,23 @@ function Entregas({ onNavigate }) {
               )}
               <label className="flex flex-col gap-1 text-sm font-medium xl:col-span-3">
                 Item do contrato
+<<<<<<< HEAD
                 <select required disabled={!form.contract_id} value={form.contract_item_id} onChange={(event) => setForm((current) => ({ ...current, contract_item_id: event.target.value }))} className="rounded-lg border border-gray-300 p-2.5 font-normal disabled:bg-gray-100">
                   <option value="">Selecione um item do contrato</option>
                   {selectedContractItems.map((item) => {
                     const current = editingId === null ? null : deliveries.find((delivery) => delivery.id === editingId);
                     const remaining = item.item_qtd - item.delivered_qtd + (current?.contract_item.id === item.id ? current.delivered_qtd : 0);
                     return <option key={item.id} value={item.id}>{item.product.name} — contratada {formatQuantity(item.item_qtd)} — entregue {formatQuantity(item.delivered_qtd)} — restante {formatQuantity(remaining)} {item.product.measurement_unit}</option>;
+=======
+                <select required value={form.contract_item_id} onChange={handleContractItemChange} className="rounded-lg border border-gray-300 p-2.5 font-normal">
+                  <option value="">Selecione produto e contrato</option>
+                  {availableItems.map((item) => {
+                    const contract = contracts.find((entry) => entry.id === item.contract_id);
+                    const institution = institutions.find((entry) => entry.id === contract?.institution_id);
+                    const current = editingId === null ? null : deliveries.find((delivery) => delivery.id === editingId);
+                    const remaining = item.item_qtd - item.delivered_qtd + (current?.contract_item.id === item.id ? current.delivered_qtd : 0);
+                    return <option key={item.id} value={item.id}>{item.product.name} — Contrato #{contract?.id} — {institution?.name ?? "Instituição"} — saldo {formatQuantity(remaining)} {productUnitSymbol(item.product.measurement_unit)}</option>;
+>>>>>>> 290dd76 (feat(delivery): use injected state and autocomplete requested quantity)
                   })}
                 </select>
               </label>
@@ -350,7 +387,7 @@ function Entregas({ onNavigate }) {
                         <td className="p-3">{formatDate(delivery.delivery_date)}</td>
                         <td className="p-3">#{delivery.contract.id} · {institution?.name ?? "Instituição"}</td>
                         <td className="p-3">{delivery.contract_item.product.name}</td>
-                        <td className="p-3">{formatQuantity(delivery.delivered_qtd)} / {formatQuantity(delivery.solicited_quantity)} {delivery.contract_item.product.measurement_unit}</td>
+                        <td className="p-3">{formatQuantity(delivery.delivered_qtd)} / {formatQuantity(delivery.solicited_quantity)} {productUnitSymbol(delivery.contract_item.product.measurement_unit)}</td>
                         <td className="p-3">{delivery.status}</td>
                         <td className="p-3">{delivery.note || "—"}</td>
                         <td className="p-3">
