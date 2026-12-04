@@ -21,8 +21,7 @@ pub struct Payment {
 }
 
 impl Payment {
-    pub const COLUMNS: &'static str =
-        "id, contrato_id, valor_centavos, data_pagamento, observacao";
+    pub const COLUMNS: &'static str = "id, contrato_id, valor_centavos, data_pagamento, observacao";
 
     pub fn from_row(row: &Row) -> Result<Self> {
         Ok(Payment {
@@ -72,6 +71,9 @@ mod tests {
         let b = ContractBalance::calculate(&contract, 400_00);
         assert_eq!(b.total_paid_cents, 400_00);
         assert_eq!(b.remaining_cents, 600_00);
-        assert_eq!(ContractBalance::calculate(&contract, 1_000_00).remaining_cents, 0);
+        assert_eq!(
+            ContractBalance::calculate(&contract, 1_000_00).remaining_cents,
+            0
+        );
     }
 }
