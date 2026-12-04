@@ -10,8 +10,10 @@ import {
   parseIntegerInput,
 } from "../utils/inputFormatters";
 import { notificadorVencimento } from "../patterns/Observer";
-import { ContractCollection } from "../patterns/ContractCollection";
-import { ContractItemDecorator } from "../patterns/ContractItemDecorator";
+import { ContractCollection } from "../domain/contracts/ContractCollection";
+import { calculateContractItemTotalCents } from "../domain/contracts/ContractItemPricing";
+
+const CONTRACTS_PAGE_SIZE = 10;
 
 const emptyForm = {
   contractNumber: "",
@@ -708,7 +710,7 @@ function Contratos({ onNavigate }) {
                       <select value={itemForm.product_id} onChange={(event) => setItemForm((current) => ({ ...current, product_id: event.target.value }))}>
                         <option value="">Selecione um produto</option>
                         {products.filter((product) => product.status === "Ativo").map((product) => (
-                          <option key={product.id} value={product.id}>{product.name} ({product.measurement_unit})</option>
+                          <option key={product.id} value={product.id}>{product.name} ({productUnitSymbol(product.measurement_unit)})</option>
                         ))}
                       </select>
                     </div>
@@ -741,30 +743,32 @@ function Contratos({ onNavigate }) {
                         </tr>
                       </thead>
                       <tbody>
-                        {contractItems.map((item) => {
-                          const decoratedItem = new ContractItemDecorator(item);
-                          return (
-                            <tr key={item.id}>
-                              <td>{item.product.name}</td>
-                              <td>{Number(item.item_qtd).toLocaleString("pt-BR")}</td>
-                              <td>{item.product.measurement_unit}</td>
-                              <td>{formatCurrency(item.unit_price)}</td>
-                              <td>{formatCurrency(decoratedItem.totalValueCents)}</td>
-                              <td>{formatCurrency(decoratedItem.remainingValueCents)}</td>
-                              <td className="text-center">
-                                <button
-                                  type="button"
-                                  className="btn-delete-row"
-                                  onClick={() => handleRemoveProduct(item.id)}
-                                  disabled={item.delivered_qtd > 0}
-                                  title="Remover produto"
-                                >
-                                  🗑️
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })}
+                        {contractItems.map((item) => (
+                          <tr key={item.id}>
+                            <td>{item.product.name}</td>
+                            <td>{Number(item.item_qtd).toLocaleString("pt-BR")}</td>
+                            <td>{item.product.measurement_unit}</td>
+                            <td>{formatCurrency(item.unit_price)}</td>
+                            <td>{formatCurrency(calculateContractItemTotalCents(item))}</td>
+                            <td>{formatCurrency(
+                              Math.max(
+                                0,
+                                Number(item.item_qtd) - Number(item.delivered_qtd),
+                              ) * Number(item.unit_price)
+                            )}</td>
+                            <td className="text-center">
+                              <button
+                                type="button"
+                                className="btn-delete-row"
+                                onClick={() => handleRemoveProduct(item.id)}
+                                disabled={item.delivered_qtd > 0}
+                                title="Remover produto"
+                              >
+                                🗑️
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
                         {contractItems.length === 0 && (
                           <tr><td colSpan="7">Adicione ao menos um produto ao contrato.</td></tr>
                         )}
