@@ -1,3 +1,5 @@
+use crate::application::ports::ConnectionFactory;
+use crate::product::model::{ProductCategory, ProductUnit};
 use chrono::Utc;
 use rusqlite::{ffi, Connection, Error, Result};
 
@@ -10,6 +12,14 @@ pub fn connect() -> Result<Connection> {
     init(&conn)?;
     seed_compiled_admin(&conn)?;
     Ok(conn)
+}
+
+pub struct SqliteConnectionAdapter;
+
+impl ConnectionFactory for SqliteConnectionAdapter {
+    fn open(&self) -> Result<Connection> {
+        connect()
+    }
 }
 
 fn seed_compiled_admin(conn: &Connection) -> Result<()> {
@@ -221,7 +231,66 @@ fn create_tables(conn: &Connection) -> Result<()> {
         "CREATE INDEX IF NOT EXISTS idx_pagamento_por_contrato ON pagamento(contrato_id)",
         [],
     )?;
+    migrate_product_catalog(conn)?;
     migrate_invoice_columns(conn)
+}
+
+fn migrate_product_catalog(conn: &Connection) -> Result<()> {
+    if !column_exists(conn, "produto", "unidade_de_medida")?
+        || !column_exists(conn, "produto", "categoria")?
+    {
+        return Ok(());
+    }
+
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY
+        )",
+        [],
+    )?;
+    let already_migrated: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = 1)",
+        [],
+        |row| row.get(0),
+    )?;
+    if already_migrated {
+        return Ok(());
+    }
+
+    let products = {
+        let mut statement =
+            conn.prepare("SELECT id, unidade_de_medida, categoria FROM produto ORDER BY id")?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, i32>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?;
+        rows.collect::<Result<Vec<_>>>()?
+    };
+
+    let mut update =
+        conn.prepare("UPDATE produto SET unidade_de_medida = ?1, categoria = ?2 WHERE id = ?3")?;
+    for (id, unit, category) in products {
+        let normalized_unit = unit
+            .parse::<ProductUnit>()
+            .map(ProductUnit::as_str)
+            .unwrap_or(unit.as_str());
+        let normalized_category = category
+            .parse::<ProductCategory>()
+            .map(ProductCategory::as_str)
+            .unwrap_or(category.as_str());
+        if normalized_unit != unit || normalized_category != category {
+            update.execute(rusqlite::params![normalized_unit, normalized_category, id])?;
+        }
+    }
+
+    conn.execute(
+        "INSERT OR IGNORE INTO schema_migrations (version) VALUES (1)",
+        [],
+    )?;
+    Ok(())
 }
 
 pub fn is_unique_violation(e: &Error) -> bool {
@@ -249,7 +318,10 @@ pub fn error_message(e: Error) -> String {
 fn column_exists(conn: &Connection, table: &str, column: &str) -> Result<bool> {
     let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
     let columns = stmt.query_map([], |row| row.get::<_, String>(1))?;
-    Ok(columns.collect::<Result<Vec<_>>>()?.iter().any(|c| c == column))
+    Ok(columns
+        .collect::<Result<Vec<_>>>()?
+        .iter()
+        .any(|c| c == column))
 }
 
 fn migrate_invoice_columns(conn: &Connection) -> Result<()> {
@@ -317,6 +389,7 @@ mod tests {
     }
 
     #[test]
+<<<<<<< HEAD
     fn adds_delivery_status_to_existing_deliveries() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(
@@ -329,10 +402,31 @@ mod tests {
                  observacao TEXT NOT NULL DEFAULT ''
              );
              INSERT INTO entrega VALUES (1, 1, 2, 2, '2026-03-10', '');",
+=======
+    fn normalizes_legacy_product_values_without_losing_catalog_rows() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE produto (
+                 id INTEGER PRIMARY KEY,
+                 nome TEXT NOT NULL,
+                 unidade_de_medida TEXT NOT NULL,
+                 categoria TEXT NOT NULL,
+                 preco_de_referencia_centavos INTEGER NOT NULL,
+                 status TEXT NOT NULL
+             );
+             INSERT INTO produto VALUES
+                 (1, 'Feijão', 'KG', 'graos', 100, 'Ativo'),
+                 (2, 'Leite', 'L', 'Laticínios', 200, 'Ativo'),
+                 (3, 'Ovos', 'dúzia', 'Granja', 300, 'Ativo'),
+                 (4, 'Tomate', 'kg', 'Hortifruti', 400, 'Ativo'),
+                 (5, 'Alimento', 'kg', 'alimento', 500, 'Ativo'),
+                 (6, 'Produto legado', 'saco grande', 'agricultura familiar', 600, 'Ativo');",
+>>>>>>> 01b34a9 (refactor(application): add ports, event publisher, state and sqlite adapter)
         )
         .unwrap();
 
         init(&conn).unwrap();
+<<<<<<< HEAD
 
         let status: String = conn
             .query_row("SELECT status FROM entrega WHERE id = 1", [], |row| {
@@ -340,6 +434,60 @@ mod tests {
             })
             .unwrap();
         assert_eq!(status, "Entregue");
+=======
+        migrate_product_catalog(&conn).unwrap();
+
+        let normalized: Vec<(i32, String, String)> = {
+            let mut statement = conn
+                .prepare("SELECT id, unidade_de_medida, categoria FROM produto ORDER BY id")
+                .unwrap();
+            statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                .unwrap()
+                .collect::<Result<_>>()
+                .unwrap()
+        };
+        assert_eq!(
+            normalized,
+            vec![
+                (1, "kg".into(), "graos_cereais".into()),
+                (2, "l".into(), "laticinios".into()),
+                (3, "dz".into(), "granja_ovos".into()),
+                (4, "kg".into(), "hortifruti".into()),
+                (5, "kg".into(), "outros".into()),
+                (6, "saco grande".into(), "agricultura familiar".into()),
+            ]
+        );
+
+        let legacy_product = crate::product::repository::find_by_id(&conn, 6)
+            .unwrap()
+            .unwrap();
+        assert_eq!(legacy_product.category, ProductCategory::Other);
+        assert_eq!(legacy_product.measurement_unit, ProductUnit::Unit);
+
+        crate::product::service::update(
+            &conn,
+            legacy_product.id,
+            crate::product::model::ProductData {
+                name: legacy_product.name,
+                measurement_unit: legacy_product.measurement_unit,
+                category: legacy_product.category,
+                reference_price_cents: legacy_product.reference_price_cents,
+            },
+        )
+        .unwrap();
+        let edited = crate::product::repository::find_by_id(&conn, 6)
+            .unwrap()
+            .unwrap();
+        assert_eq!(edited.category, ProductCategory::Other);
+        assert_eq!(edited.measurement_unit, ProductUnit::Unit);
+
+        init(&conn).unwrap();
+        assert_eq!(
+            crate::product::repository::find_all(&conn).unwrap().len(),
+            6
+        );
+>>>>>>> 01b34a9 (refactor(application): add ports, event publisher, state and sqlite adapter)
     }
 
     #[test]
