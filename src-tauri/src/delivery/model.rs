@@ -1,5 +1,5 @@
 use crate::contract::model::{Contract, ContractStatus};
-use crate::contractItem::model::ContractItem;
+use crate::contract_item::model::ContractItem;
 use chrono::NaiveDate;
 use rusqlite::{types::Type, Error, Result, Row};
 use serde::{Deserialize, Serialize};

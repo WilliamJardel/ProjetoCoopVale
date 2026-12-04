@@ -132,13 +132,13 @@ LegacyDelivery ..> LegacyDeliveryStatus
 class Observer <<observer>> {
   +update(notification)
 }
-class NotificationSubject <<subject>> {
+class NotificadorVencimento <<subject>> {
   +attach(observer)
   +detach(observer)
   +notify(notification)
 }
-NotificationSubject "1" o-- "0..*" Observer
-Contratos ..> NotificationSubject
+NotificadorVencimento "1" o-- "0..*" Observer
+Contratos ..> NotificadorVencimento
 note right of Observer
   O componente de notificacoes instancia
   o observador; componentes de apoio
@@ -181,15 +181,20 @@ end note
 abstract class DashboardStrategy <<strategy>> {
   +createMetrics(summary, formatCurrency)
 }
-class OverviewDashboardStrategy <<concrete_strategy>> {
+class OrganizarPorVendasStrategy <<concrete_strategy>> {
   +createMetrics(summary, formatCurrency)
 }
 Dashboard ..> DashboardStrategy : usa estrategia
-DashboardStrategy <|-- OverviewDashboardStrategy
+class OrganizarPorDeliveriesStrategy <<concrete_strategy>> {
+  +createMetrics(summary, formatCurrency)
+}
+DashboardStrategy <|-- OrganizarPorVendasStrategy
+DashboardStrategy <|-- OrganizarPorDeliveriesStrategy
 note right of DashboardStrategy
   DashboardStrategy define o contrato
-  do algoritmo; OverviewDashboardStrategy
-  fornece a estrategia atualmente usada.
+  do algoritmo; OrganizarPorVendasStrategy
+  fornece a estrategia de vendas atualmente usada.
+  OrganizarPorDeliveriesStrategy organiza os indicadores pela entrega.
 end note
 
 ' Tipos do backend: autenticação e usuário

@@ -1,4 +1,4 @@
-use crate::contractItem::model::{ContractItem, ContractItemData};
+use crate::contract_item::model::{ContractItem, ContractItemData};
 use rusqlite::{params, Connection, OptionalExtension, Result};
 
 pub fn insert(conn: &Connection, data: &ContractItemData) -> Result<i32> {
