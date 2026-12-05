@@ -1,5 +1,34 @@
+use crate::application::ports::Repository;
 use crate::payment::model::{Payment, PaymentData};
 use rusqlite::{params, Connection, OptionalExtension, Result};
+
+pub trait PaymentRepositoryPort: Send + Sync {
+    fn sum_by_contract(
+        &self,
+        conn: &Connection,
+        contract_id: i32,
+        exclude_payment_id: Option<i32>,
+    ) -> Result<i64>;
+}
+
+pub struct SqlitePaymentRepository;
+
+impl Repository<Payment, i32> for SqlitePaymentRepository {
+    fn find_by_id(&self, conn: &Connection, id: i32) -> Result<Option<Payment>> {
+        find_by_id(conn, id)
+    }
+}
+
+impl PaymentRepositoryPort for SqlitePaymentRepository {
+    fn sum_by_contract(
+        &self,
+        conn: &Connection,
+        contract_id: i32,
+        exclude_payment_id: Option<i32>,
+    ) -> Result<i64> {
+        sum_by_contract(conn, contract_id, exclude_payment_id)
+    }
+}
 
 pub fn insert(conn: &Connection, data: &PaymentData) -> Result<i32> {
     conn.execute(

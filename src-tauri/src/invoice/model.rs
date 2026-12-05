@@ -35,7 +35,6 @@ impl FromStr for InvoiceStatus {
     }
 }
 
-
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct InvoiceData {
     pub number: String,
@@ -92,22 +91,64 @@ pub struct InvoiceCheck {
 
 impl InvoiceCheck {
     pub fn from_invoice(invoice: Invoice) -> Self {
+        InvoiceCheckFactory.create(invoice.status).evaluate(invoice)
+    }
+}
+
+pub trait InvoiceReconciliationStrategy: Send + Sync {
+    fn evaluate(&self, invoice: Invoice) -> InvoiceCheck;
+}
+
+pub trait InvoiceStrategyFactory {
+    fn create(&self, status: InvoiceStatus) -> Box<dyn InvoiceReconciliationStrategy>;
+}
+
+pub struct InvoiceMatchStrategy;
+
+impl InvoiceReconciliationStrategy for InvoiceMatchStrategy {
+    fn evaluate(&self, invoice: Invoice) -> InvoiceCheck {
         let difference_cents = invoice.difference_cents().unwrap_or(0);
-        let matches = invoice.status == InvoiceStatus::Conferida;
-        let message = if matches {
-            "Nota fiscal conferida: o valor corresponde ao pagamento".to_string()
-        } else {
-            format!(
-                "Divergência: a nota fiscal difere em {} ({} do pagamento)",
-                format_brl(difference_cents.abs()),
-                if difference_cents > 0 { "acima" } else { "abaixo" }
-            )
-        };
         InvoiceCheck {
             invoice,
-            matches,
+            matches: true,
+            difference_cents,
+            message: "Nota fiscal conferida: o valor corresponde ao pagamento".to_string(),
+        }
+    }
+}
+
+pub struct InvoiceDivergenceStrategy;
+
+impl InvoiceReconciliationStrategy for InvoiceDivergenceStrategy {
+    fn evaluate(&self, invoice: Invoice) -> InvoiceCheck {
+        let difference_cents = invoice.difference_cents().unwrap_or(0);
+        let message = format!(
+            "Divergência: a nota fiscal difere em {} ({} do pagamento)",
+            format_brl(difference_cents.abs()),
+            if difference_cents > 0 {
+                "acima"
+            } else {
+                "abaixo"
+            }
+        );
+        InvoiceCheck {
+            invoice,
+            matches: false,
             difference_cents,
             message,
+        }
+    }
+}
+
+pub struct InvoiceCheckFactory;
+
+impl InvoiceStrategyFactory for InvoiceCheckFactory {
+    fn create(&self, status: InvoiceStatus) -> Box<dyn InvoiceReconciliationStrategy> {
+        match status {
+            InvoiceStatus::Conferida => Box::new(InvoiceMatchStrategy),
+            InvoiceStatus::Pendente | InvoiceStatus::Divergente => {
+                Box::new(InvoiceDivergenceStrategy)
+            }
         }
     }
 }
@@ -147,14 +188,16 @@ mod tests {
 
     #[test]
     fn divergence_message_reports_direction_and_amount() {
-        let above = InvoiceCheck::from_invoice(invoice(100_00, Some(150_50), InvoiceStatus::Divergente));
+        let above =
+            InvoiceCheck::from_invoice(invoice(100_00, Some(150_50), InvoiceStatus::Divergente));
         assert!(!above.matches);
         assert_eq!(above.difference_cents, 50_50);
         assert_eq!(
             above.message,
             "Divergência: a nota fiscal difere em R$ 50,50 (acima do pagamento)"
         );
-        let below = InvoiceCheck::from_invoice(invoice(100_00, Some(99_95), InvoiceStatus::Divergente));
+        let below =
+            InvoiceCheck::from_invoice(invoice(100_00, Some(99_95), InvoiceStatus::Divergente));
         assert_eq!(
             below.message,
             "Divergência: a nota fiscal difere em R$ 0,05 (abaixo do pagamento)"

@@ -1,3 +1,5 @@
+use crate::application::ports::ConnectionFactory;
+use crate::product::model::{ProductCategory, ProductUnit};
 use chrono::Utc;
 use rusqlite::{ffi, Connection, Error, Result};
 
@@ -10,6 +12,14 @@ pub fn connect() -> Result<Connection> {
     init(&conn)?;
     seed_compiled_admin(&conn)?;
     Ok(conn)
+}
+
+pub struct SqliteConnectionAdapter;
+
+impl ConnectionFactory for SqliteConnectionAdapter {
+    fn open(&self) -> Result<Connection> {
+        connect()
+    }
 }
 
 fn seed_compiled_admin(conn: &Connection) -> Result<()> {
@@ -67,7 +77,6 @@ fn create_tables(conn: &Connection) -> Result<()> {
     conn.execute(
         "CREATE TABLE IF NOT EXISTS contrato (
             id                    INTEGER PRIMARY KEY AUTOINCREMENT,
-            numero_contrato       TEXT NOT NULL DEFAULT '',
             instituicao_id        INTEGER NOT NULL
                                   REFERENCES instituicao(id) ON DELETE RESTRICT,
             valor_total_centavos  INTEGER NOT NULL CHECK (valor_total_centavos > 0),
@@ -79,7 +88,6 @@ fn create_tables(conn: &Connection) -> Result<()> {
         )",
         [],
     )?;
-    migrate_contract_number(conn)?;
     conn.execute(
         "CREATE TABLE IF NOT EXISTS produto (
             id                           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -223,7 +231,66 @@ fn create_tables(conn: &Connection) -> Result<()> {
         "CREATE INDEX IF NOT EXISTS idx_pagamento_por_contrato ON pagamento(contrato_id)",
         [],
     )?;
+    migrate_product_catalog(conn)?;
     migrate_invoice_columns(conn)
+}
+
+fn migrate_product_catalog(conn: &Connection) -> Result<()> {
+    if !column_exists(conn, "produto", "unidade_de_medida")?
+        || !column_exists(conn, "produto", "categoria")?
+    {
+        return Ok(());
+    }
+
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (
+            version INTEGER PRIMARY KEY
+        )",
+        [],
+    )?;
+    let already_migrated: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = 1)",
+        [],
+        |row| row.get(0),
+    )?;
+    if already_migrated {
+        return Ok(());
+    }
+
+    let products = {
+        let mut statement =
+            conn.prepare("SELECT id, unidade_de_medida, categoria FROM produto ORDER BY id")?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                row.get::<_, i32>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+            ))
+        })?;
+        rows.collect::<Result<Vec<_>>>()?
+    };
+
+    let mut update =
+        conn.prepare("UPDATE produto SET unidade_de_medida = ?1, categoria = ?2 WHERE id = ?3")?;
+    for (id, unit, category) in products {
+        let normalized_unit = unit
+            .parse::<ProductUnit>()
+            .map(ProductUnit::as_str)
+            .unwrap_or(unit.as_str());
+        let normalized_category = category
+            .parse::<ProductCategory>()
+            .map(ProductCategory::as_str)
+            .unwrap_or(category.as_str());
+        if normalized_unit != unit || normalized_category != category {
+            update.execute(rusqlite::params![normalized_unit, normalized_category, id])?;
+        }
+    }
+
+    conn.execute(
+        "INSERT OR IGNORE INTO schema_migrations (version) VALUES (1)",
+        [],
+    )?;
+    Ok(())
 }
 
 pub fn is_unique_violation(e: &Error) -> bool {
@@ -251,7 +318,10 @@ pub fn error_message(e: Error) -> String {
 fn column_exists(conn: &Connection, table: &str, column: &str) -> Result<bool> {
     let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
     let columns = stmt.query_map([], |row| row.get::<_, String>(1))?;
-    Ok(columns.collect::<Result<Vec<_>>>()?.iter().any(|c| c == column))
+    Ok(columns
+        .collect::<Result<Vec<_>>>()?
+        .iter()
+        .any(|c| c == column))
 }
 
 fn migrate_invoice_columns(conn: &Connection) -> Result<()> {
@@ -282,21 +352,6 @@ fn migrate_invoice_columns(conn: &Connection) -> Result<()> {
           WHERE numero_nota_fiscal IS NOT NULL",
         [],
     )?;
-    Ok(())
-}
-
-fn migrate_contract_number(conn: &Connection) -> Result<()> {
-    if !column_exists(conn, "contrato", "numero_contrato")? {
-        conn.execute(
-            "ALTER TABLE contrato ADD COLUMN numero_contrato TEXT NOT NULL DEFAULT ''",
-            [],
-        )?;
-        conn.execute(
-            "UPDATE contrato
-                SET numero_contrato = 'CP ' || printf('%02d', id) || '/2026'",
-            [],
-        )?;
-    }
     Ok(())
 }
 
