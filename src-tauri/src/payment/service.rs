@@ -1,9 +1,54 @@
+use crate::application::ports::{ConnectionFactory, Repository, UseCase};
+use crate::contract::model::Contract;
 use crate::contract::repository as contract_repository;
 use crate::db::error_message;
 use crate::invoice::repository as invoice_repository;
 use crate::payment::model::{ContractBalance, Payment, PaymentData};
 use crate::payment::repository;
+use crate::payment::repository::PaymentRepositoryPort;
 use rusqlite::Connection;
+use std::sync::Arc;
+
+pub struct ContractBalanceUseCase {
+    connections: Arc<dyn ConnectionFactory>,
+    contracts: Arc<dyn Repository<Contract, i32> + Send + Sync>,
+    payments: Arc<dyn PaymentRepositoryPort>,
+}
+
+impl ContractBalanceUseCase {
+    pub fn new(
+        connections: Arc<dyn ConnectionFactory>,
+        contracts: Arc<dyn Repository<Contract, i32> + Send + Sync>,
+        payments: Arc<dyn PaymentRepositoryPort>,
+    ) -> Self {
+        Self {
+            connections,
+            contracts,
+            payments,
+        }
+    }
+}
+
+impl UseCase<i32, ContractBalance> for ContractBalanceUseCase {
+    type Error = String;
+
+    fn execute(&self, contract_id: i32) -> Result<ContractBalance, Self::Error> {
+        if contract_id <= 0 {
+            return Err("Selecione um contrato".to_string());
+        }
+        let conn = self.connections.open().map_err(error_message)?;
+        let contract = self
+            .contracts
+            .find_by_id(&conn, contract_id)
+            .map_err(error_message)?
+            .ok_or_else(|| "Contrato não encontrado".to_string())?;
+        let paid = self
+            .payments
+            .sum_by_contract(&conn, contract_id, None)
+            .map_err(error_message)?;
+        Ok(ContractBalance::calculate(&contract, paid))
+    }
+}
 
 fn balance_excluding(
     conn: &Connection,
@@ -96,24 +141,21 @@ pub fn list_by_contract(conn: &Connection, contract_id: i32) -> Result<Vec<Payme
     repository::find_by_contract(conn, contract_id).map_err(error_message)
 }
 
-pub fn get_contract_balance(conn: &Connection, contract_id: i32) -> Result<ContractBalance, String> {
-    if contract_id <= 0 {
-        return Err("Selecione um contrato".to_string());
-    }
-    balance_excluding(conn, contract_id, None)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::application::ports::ConnectionFactory;
     use crate::contract::model::ContractData;
+    use crate::contract::repository::SqliteContractRepository;
     use crate::contract::service as contract_service;
     use crate::db;
     use crate::institution::model::{Institution, InstitutionType};
     use crate::institution::service as institution_service;
     use crate::invoice::model::{InvoiceData, InvoiceStatus};
     use crate::invoice::service as invoice_service;
+    use crate::payment::repository::{PaymentRepositoryPort, SqlitePaymentRepository};
     use chrono::NaiveDate;
+    use std::sync::Arc;
 
     fn date(y: i32, m: u32, d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, d).unwrap()
@@ -143,7 +185,6 @@ mod tests {
         contract_service::create(
             conn,
             ContractData {
-                contract_number: "CP 01/2026".into(),
                 institution_id: inst,
                 total_value_cents: 1_000_00,
                 start_date: date(2026, 1, 1),
@@ -163,11 +204,39 @@ mod tests {
         }
     }
 
+    struct BalanceConnectionFactory;
+
+    impl ConnectionFactory for BalanceConnectionFactory {
+        fn open(&self) -> rusqlite::Result<Connection> {
+            let conn = setup_db();
+            let contract_id = new_contract(&conn);
+            conn.execute(
+                "INSERT INTO pagamento (contrato_id, valor_centavos, data_pagamento)
+                     VALUES (?1, ?2, ?3)",
+                rusqlite::params![contract_id, 300_00, date(2026, 3, 10)],
+            )?;
+            Ok(conn)
+        }
+    }
+
+    #[test]
+    fn injected_balance_use_case_calculates_against_repository_ports() {
+        let contracts = Arc::new(SqliteContractRepository);
+        let payments: Arc<dyn PaymentRepositoryPort> = Arc::new(SqlitePaymentRepository);
+        let use_case =
+            ContractBalanceUseCase::new(Arc::new(BalanceConnectionFactory), contracts, payments);
+
+        let balance = use_case.execute(1).unwrap();
+
+        assert_eq!(balance.total_paid_cents, 300_00);
+        assert_eq!(balance.remaining_cents, 700_00);
+    }
+
     #[test]
     fn new_contract_has_full_balance() {
         let conn = setup_db();
         let c = new_contract(&conn);
-        let b = get_contract_balance(&conn, c).unwrap();
+        let b = balance_excluding(&conn, c, None).unwrap();
         assert_eq!(b.total_paid_cents, 0);
         assert_eq!(b.remaining_cents, 1_000_00);
     }
@@ -179,7 +248,7 @@ mod tests {
         let p = create(&mut conn, payment_data(c, 300_00)).unwrap();
         assert_eq!(p.contract_id, c);
         create(&mut conn, payment_data(c, 200_00)).unwrap();
-        let b = get_contract_balance(&conn, c).unwrap();
+        let b = balance_excluding(&conn, c, None).unwrap();
         assert_eq!(b.total_paid_cents, 500_00);
         assert_eq!(b.remaining_cents, 500_00);
         assert_eq!(list_by_contract(&conn, c).unwrap().len(), 2);
@@ -190,7 +259,10 @@ mod tests {
         let mut conn = setup_db();
         let c = new_contract(&conn);
         create(&mut conn, payment_data(c, 1_000_00)).unwrap();
-        assert_eq!(get_contract_balance(&conn, c).unwrap().remaining_cents, 0);
+        assert_eq!(
+            balance_excluding(&conn, c, None).unwrap().remaining_cents,
+            0
+        );
     }
 
     #[test]
@@ -202,7 +274,10 @@ mod tests {
             create(&mut conn, payment_data(c, 100_01)).unwrap_err(),
             "O pagamento excede o saldo restante do contrato"
         );
-        assert_eq!(get_contract_balance(&conn, c).unwrap().remaining_cents, 100_00);
+        assert_eq!(
+            balance_excluding(&conn, c, None).unwrap().remaining_cents,
+            100_00
+        );
     }
 
     #[test]
@@ -228,7 +303,10 @@ mod tests {
         let c = new_contract(&conn);
         let p = create(&mut conn, payment_data(c, 600_00)).unwrap();
         update(&mut conn, p.id, payment_data(c, 1_000_00)).unwrap();
-        assert_eq!(get_contract_balance(&conn, c).unwrap().remaining_cents, 0);
+        assert_eq!(
+            balance_excluding(&conn, c, None).unwrap().remaining_cents,
+            0
+        );
         assert!(update(&mut conn, p.id, payment_data(c, 1_000_01)).is_err());
     }
 
@@ -250,7 +328,9 @@ mod tests {
 
         update(&mut conn, p.id, payment_data(c, 600_00)).unwrap();
 
-        let inv = invoice_service::get_by_payment(&conn, p.id).unwrap().unwrap();
+        let inv = invoice_service::get_by_payment(&conn, p.id)
+            .unwrap()
+            .unwrap();
         assert_eq!(inv.status, InvoiceStatus::Divergente);
     }
 
@@ -260,7 +340,10 @@ mod tests {
         let c = new_contract(&conn);
         let p = create(&mut conn, payment_data(c, 400_00)).unwrap();
         delete(&conn, p.id).unwrap();
-        assert_eq!(get_contract_balance(&conn, c).unwrap().remaining_cents, 1_000_00);
+        assert_eq!(
+            balance_excluding(&conn, c, None).unwrap().remaining_cents,
+            1_000_00
+        );
         assert_eq!(delete(&conn, p.id).unwrap_err(), "Pagamento não encontrado");
     }
 

@@ -7,8 +7,8 @@ pub fn insert(conn: &Connection, data: &ProductData) -> Result<i32> {
          VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
             data.name,
-            data.measurement_unit,
-            data.category,
+            data.measurement_unit.as_str(),
+            data.category.as_str(),
             data.reference_price_cents,
             Status::Ativo.as_str()
         ],
@@ -23,8 +23,8 @@ pub fn update(conn: &Connection, id: i32, data: &ProductData) -> Result<usize> {
           WHERE id = ?5",
         params![
             data.name,
-            data.measurement_unit,
-            data.category,
+            data.measurement_unit.as_str(),
+            data.category.as_str(),
             data.reference_price_cents,
             id
         ],

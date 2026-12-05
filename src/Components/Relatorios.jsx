@@ -15,6 +15,10 @@ import SidebarNavigation from "./SidebarNavigation";
 import UserProfileButton from "./UserProfileButton";
 import "../Styles/Dashboard.css";
 import "../Styles/Relatorios.css";
+import {
+  productCategoryLabel,
+  productUnitSymbol,
+} from "../utils/productOptions";
 
 const reportTypes = [
   { id: "contratos", name: "Relatório de Contratos", description: "Contratos, instituições, valores e situação.", icon: FileText },
@@ -123,7 +127,7 @@ function Relatorios({ onNavigate }) {
             Contrato: `#${item.contract.id}`,
             Instituição: institutionsById.get(item.contract.institution_id)?.name ?? `Instituição #${item.contract.institution_id}`,
             Produto: item.contract_item.product.name,
-            Quantidade: `${item.delivered_qtd} / ${item.solicited_quantity} ${item.contract_item.product.measurement_unit}`,
+            Quantidade: `${item.delivered_qtd} / ${item.solicited_quantity} ${productUnitSymbol(item.contract_item.product.measurement_unit)}`,
             Status: item.status,
           }));
       case "financeiro":
@@ -152,8 +156,8 @@ function Relatorios({ onNavigate }) {
         return sourceData.products
           .map((item) => ({
             Produto: item.name,
-            Categoria: item.category,
-            Unidade: item.measurement_unit,
+            Categoria: productCategoryLabel(item.category),
+            Unidade: productUnitSymbol(item.measurement_unit),
             "Preço de referência": formatCurrency(item.reference_price_cents),
             Status: item.status,
           }));

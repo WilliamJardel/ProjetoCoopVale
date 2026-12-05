@@ -13,7 +13,10 @@ impl LoginAttempts {
     }
 
     pub fn check(&self, email: &str) -> Result<(), String> {
-        let attempts = self.0.lock().unwrap();
+        let attempts = self
+            .0
+            .lock()
+            .map_err(|_| "Erro interno ao verificar tentativas de acesso".to_string())?;
         if let Some((count, last)) = attempts.get(email) {
             if *count >= MAX_ATTEMPTS && last.elapsed() < LOCKOUT_DURATION {
                 let restante = (LOCKOUT_DURATION - last.elapsed()).as_secs();
@@ -26,14 +29,24 @@ impl LoginAttempts {
         Ok(())
     }
 
-    pub fn register_failure(&self, email: &str) {
-        let mut attempts = self.0.lock().unwrap();
-        let entry = attempts.entry(email.to_string()).or_insert((0, Instant::now()));
+    pub fn register_failure(&self, email: &str) -> Result<(), String> {
+        let mut attempts = self
+            .0
+            .lock()
+            .map_err(|_| "Erro interno ao registrar tentativa de acesso".to_string())?;
+        let entry = attempts
+            .entry(email.to_string())
+            .or_insert((0, Instant::now()));
         entry.0 += 1;
         entry.1 = Instant::now();
+        Ok(())
     }
 
-    pub fn reset(&self, email: &str) {
-        self.0.lock().unwrap().remove(email);
+    pub fn reset(&self, email: &str) -> Result<(), String> {
+        self.0
+            .lock()
+            .map_err(|_| "Erro interno ao redefinir tentativas de acesso".to_string())?
+            .remove(email);
+        Ok(())
     }
 }
